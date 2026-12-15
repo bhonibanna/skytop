@@ -1,6 +1,6 @@
 # Foundation and source review
 
-Keep Skytop's MIT Python host. Use iCode Dive as the primary design reference for guarded input and Open Skydive for interruptible sampling. No code, assets, models or binaries imported. The existing Python implementation already separates validation, Windows IO and transport. A fork adds Electron packaging and native dependencies before we can validate the Windows boundary.
+Keep Skytop's MIT Python host. Use iCode Dive as the primary design reference for guarded input and Open Skydive for interruptible sampling. No iCode Dive or Open Skydive code, assets, models or binaries imported. The existing Python implementation already separates validation, Windows IO and transport. A fork adds Electron packaging and native dependencies before we can validate the Windows boundary.
 
 ## Evidence from source (static review)
 

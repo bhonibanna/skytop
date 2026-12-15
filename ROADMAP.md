@@ -1,6 +1,6 @@
 # Skytop — Engineering Plan
 
-Status: Research and planning; no Windows-native behavior has been verified.
+Status: Experimental Notepad sandbox on dev/skytop-mvp. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
 
 ## Goal
 Build an Apache-2.0-compatible, open-source, Windows-first AI desktop assistant with real-time voice, screen understanding, controlled desktop actions, user interruption, annotations, and pluggable cloud/local models.
@@ -31,4 +31,4 @@ Build an Apache-2.0-compatible, open-source, Windows-first AI desktop assistant 
 A signed-off Windows test matrix, reproducible installer, documented provider setup, passing CI, working voice/screen/control demo, security review, and measured latency and accuracy. No performance claims without measurements.
 
 ## Next work item
-Audit the upstream code tree and create ARCHITECTURE.md with concrete reuse-vs-reimplement decisions and license obligations.
+Verify private Windows capture, accessibility and interruption on real Windows 10 and 11. Measure first-token latency and target accuracy before widening control.

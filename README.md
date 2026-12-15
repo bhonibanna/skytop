@@ -33,3 +33,7 @@ Select Native Ollama for its /api/chat image format and enter a server root with
 Listen starts Windows shared SAPI recognition for one phrase (up to 12 seconds). Install a compatible Windows speech language and enable microphone access. Windows speech settings apply. Review the instruction manually. Win+H in the field is a fallback. Read answer speaks literal text. Listen interrupts playback and both voice buttons discard edit permissions. Stop requests cancellation. This is manual interruption, without always-on listening or acoustic echo cancellation.
 
 Click suggestions include a local 320 × 108 pixel crop with a ring around the requested pixel. Black padding can appear at window edges. The preview never enters the outgoing image. Check the location before Review edit. There is no system-wide drawing surface.
+
+## Reproducible local transport benchmark
+
+Run `python -m benchmarks.loopback` with Pillow. The fixture encodes a synthetic 1280 × 720 frame, sends it over local HTTP and validates a fixed click. It uses Freefall's [MIT clock](THIRD_PARTY.md). Linux Python 3.12.16 with Pillow 13.0.0 (different from the Windows pin), 50 samples each, produced median / p95 of 10.30 / 12.11 ms for compatible chat and 10.50 / 11.65 ms for native Ollama format. These measure encoding, transport and parsing only. No inference, desktop capture, audio or action timing is included.
