@@ -46,3 +46,6 @@ jobs:
       - name: Verify scoped input in a disposable empty hosted Notepad
         if: runner.os == 'Windows'
         run: python -m benchmarks.hosted_edit
+      - name: Check SAPI synthesis and interruption in memory
+        if: runner.os == 'Windows'
+        run: python -m benchmarks.sapi

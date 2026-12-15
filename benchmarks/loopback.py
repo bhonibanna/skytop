@@ -35,8 +35,8 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def fixture():
-    with HTTPServer(("127.0.0.1", 0), Fixture) as server:
+def fixture(handler=Fixture):
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
         server.paths = []
         thread = threading.Thread(target=server.serve_forever, args=(.01,), daemon=True)
         thread.start()
