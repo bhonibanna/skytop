@@ -43,3 +43,6 @@ jobs:
       - name: Probe a fresh hosted Notepad without edits or network
         if: runner.os == 'Windows'
         run: python -m benchmarks.hosted_notepad
+      - name: Verify scoped input in a disposable empty hosted Notepad
+        if: runner.os == 'Windows'
+        run: python -m benchmarks.hosted_edit

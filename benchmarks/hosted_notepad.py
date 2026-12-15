@@ -8,7 +8,7 @@ from .notepad import sample
 from skytop import desktop, accessibility
 
 
-def main():
+def main(edit=False):
     if not (os.environ.get("GITHUB_ACTIONS") == "true" and
             os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"):
         raise SystemExit("Hosted Windows CI only")
@@ -32,8 +32,13 @@ def main():
             target = desktop.identify()
             if target.pid != app.pid:
                 break
+            if edit:
+                from .hosted_edit import verify
+                return {"status": "pass", **verify(target, app)}
             return {"status": "pass", **sample(3, expected=target)}
         return {"status": "unverified", "reason": "fresh foreground process unavailable"}
+    except AssertionError:
+        raise
     except Exception as exc:
         return {"status": "unverified", "reason": type(exc).__name__}
     finally:

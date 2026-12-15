@@ -31,3 +31,9 @@ class Preflight(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             notepad.sample(expected=object())
         capture.assert_not_called()
+
+    def test_no_interactive_host_edits(self):
+        from benchmarks import hosted_notepad
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(SystemExit):
+                hosted_notepad.main(edit=True)
