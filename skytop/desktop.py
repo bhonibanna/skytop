@@ -111,6 +111,33 @@ def client_point(ctx, action, gui):
     return x | (y << 16)
 
 
+def caret(gui, editor):
+    # EM_GETSEL packs two 16-bit positions. Refuse ambiguous large offsets.
+    _, packed = gui.SendMessageTimeout(editor, 0xB0, 0, 0, 2, 250)
+    packed &= 0xFFFFFFFF
+    start, end = packed & 0xFFFF, packed >> 16
+    if packed == 0xFFFFFFFF or start != end:
+        raise RuntimeError("Clear the selection or choose a shorter document")
+    return start
+
+
+def insert(gui, editor, text, guard):
+    guard()
+    pos = caret(gui, editor)
+    if pos + len(text) >= 65535:
+        raise RuntimeError("Unsupported caret range")
+    for char in text:
+        guard()
+        if caret(gui, editor) != pos:
+            raise RuntimeError("Insertion point moved")
+        guard()
+        gui.SendMessageTimeout(editor, 0x102, ord(char), 0, 2, 250)
+        pos += 1
+        if caret(gui, editor) != pos:
+            raise RuntimeError("Unverified insertion")
+        time.sleep(.015)
+
+
 def execute(action, context, cancelled):
     import win32gui as gui
     import win32api
@@ -134,10 +161,7 @@ def execute(action, context, cancelled):
         # Always release the button on the same control.
         gui.SendMessageTimeout(target.editor, 0x202, 0, point, 2, 250)
     elif action.kind == "type":
-        for char in action.text:
-            guard()
-            gui.SendMessageTimeout(target.editor, 0x102, ord(char), 0, 2, 250)
-            time.sleep(.015)
+        insert(gui, target.editor, action.text, guard)
     else:
         raise RuntimeError("Unsupported action")
     time.sleep(.15)

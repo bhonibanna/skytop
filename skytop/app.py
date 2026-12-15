@@ -163,7 +163,7 @@ def main():
         if pending is None:
             return
         action, ctx = pending
-        if not messagebox.askyesno("Confirm one Notepad edit", f"Window {ctx.target.hwnd}\n{action!r}\nThis may replace selected text. Allow once?", default="no"):
+        if not messagebox.askyesno("Confirm one Notepad edit", f"Window {ctx.target.hwnd}\n{action!r}\nPlace the caret without selecting text. Allow once?", default="no"):
             stop()
             return
         if not session.consume(g):

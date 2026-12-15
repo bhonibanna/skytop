@@ -18,7 +18,7 @@ Use a local vision model via Ollama at http://127.0.0.1:11434/v1 or an HTTPS Ope
 
 Open a blank disposable Notepad document. Ask, consent and focus its editor within three seconds. The focused editor client area is shared. Keep all other windows clear of the editor. Keep it visible and stationary. No other app is supported. The sandbox checks class and process name, not publisher identity. Do not use secrets or valuable documents.
 
-Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing can overwrite a selection. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
+Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing requires an empty selection. Skytop checks caret movement after each character and refuses ambiguous offsets at or above 65,535. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
 
 Native control uses focused child HWNDs and bounded window messages, with no global mouse or keyboard fallback. Unsupported Notepad versions, different focus, geometry, DPI or pixels can prevent edits. A blinking caret can cause a conservative rejection. UI Automation tree inspection remains pending.
 

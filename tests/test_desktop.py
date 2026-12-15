@@ -46,6 +46,20 @@ class Guards(unittest.TestCase):
 
     def test_cancel_between_chars(self):
         sent = self.gui.SendMessageTimeout
+        sent.side_effect = [(1, 0), (1, 0), (1, 0), (1, 65537)]
         with self.assertRaises(RuntimeError):
-            d.execute(Action("type", text="abc"), self.ctx, lambda: sent.called)
-        sent.assert_called_once()
+            d.execute(Action("type", text="abc"), self.ctx, lambda: sent.call_count >= 4)
+        self.assertEqual([c.args[2] for c in sent.call_args_list if c.args[1] == 0x102], [97])
+
+    def test_no_overwrite_or_overflow(self):
+        for selection in (65536, 0xFFFFFFFF, 0xFFFEFFFE):
+            self.gui.SendMessageTimeout.return_value = (1, selection)
+            with self.assertRaises(RuntimeError):
+                d.insert(self.gui, 3, "abc", lambda: None)
+        self.assertTrue(all(c.args[1] == 0xB0 for c in self.gui.SendMessageTimeout.call_args_list))
+
+    def test_rejected_keystroke_stops_sequence(self):
+        self.gui.SendMessageTimeout.return_value = (1, 0)
+        with self.assertRaises(RuntimeError):
+            d.insert(self.gui, 3, "abc", lambda: None)
+        self.assertEqual(sum(c.args[1] == 0x102 for c in self.gui.SendMessageTimeout.call_args_list), 1)

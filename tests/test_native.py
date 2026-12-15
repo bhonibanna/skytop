@@ -32,3 +32,19 @@ class Coordinates(unittest.TestCase):
         self.assertGreater(r-x, 0)
         self.assertEqual(ImageGrab.grab(window=hwnd).size, (r-x, b-y))
         win32gui.SendMessageTimeout(hwnd, 0, 0, 0, 2, 250)
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32 required")
+    def test_owned_edit(self):
+        import win32gui as gui
+        import win32con as con
+        from skytop.desktop import insert
+        # Hidden, unparented test window. No global input or focus change.
+        editor = gui.CreateWindowEx(0, "EDIT", "", con.WS_POPUP | con.ES_AUTOHSCROLL,
+                                    0, 0, 300, 60, 0, 0, 0, None)
+        self.addCleanup(gui.DestroyWindow, editor)
+        insert(gui, editor, "Skytop 42", lambda: None)
+        self.assertEqual(gui.GetWindowText(editor), "Skytop 42")
+        gui.SendMessage(editor, con.EM_SETSEL, 0, 3)
+        with self.assertRaises(RuntimeError):
+            insert(gui, editor, "X", lambda: None)
+        self.assertEqual(gui.GetWindowText(editor), "Skytop 42")
