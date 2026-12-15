@@ -34,6 +34,7 @@ def window():
             assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
             controls["STOP  Ctrl+Alt+Esc"].invoke()
             root.update_idletasks()
+            assert any(item.winfo_class() == "Label" and item.cget("text") == "Idle" and item.winfo_ismapped() for item in walk(root))
             assert controls["Review edit"].instate(["disabled"])
             completed.append(True)
         finally:

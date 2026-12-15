@@ -1,11 +1,12 @@
 # Skytop — Engineering Plan
 
-Status: Experimental Notepad sandbox on dev/skytop-mvp. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
+Status: Production development on dev/skytop-mvp. Supervised Notepad edits and experimental Paint and Calculator inspection. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
 
 ## Goal
 Build an Apache-2.0-compatible, open-source, Windows-first AI desktop assistant with real-time voice, screen understanding, controlled desktop actions, user interruption, annotations, and pluggable cloud/local models.
 
 ## Source research
+- https://github.com/walidboulanouar/freefall — MIT, chosen architectural reference. Timing source reused with notice.
 - OpenAI Skydive: public product demonstrations and technical descriptions only; no claim of access to proprietary internals.
 - https://github.com/icodehq/icode-dive — Apache-2.0; Electron UI, Go sidecar, Windows bridge, dry-run/review policies, local STT, tests, NSIS packaging. Candidate reference/foundation.
 - https://github.com/Valen-Team/open-skydive — Apache-2.0; visual annotations, pointer takeover, speech, OCR, MCP. Windows desktop control described as experimental.
@@ -39,13 +40,13 @@ The branch name identifies the development line. The end goal is a maintained pr
 
 | Milestone | Evidence so far | Remaining exit criteria |
 | --- | --- | --- |
-| Source and licensing | Three source reviews and Freefall clock attribution | Audit resolved dependencies, assets, binaries and SBOM |
-| Windows base | Python pins, CI matrix and owned-window smoke test | Hash-locked clean build and repeatable installation |
-| Perception and control | Notepad client capture, UIA focus ancestry, guarded input, focus and pointer checks | WGC, validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
-| Agent | Two wire formats, bounded read-only streaming and one-edit consent | Validate worker termination on Windows, model capability negotiation, benchmark advisory model, verified recovery and multi-step planning |
+| Source and licensing | Three source reviews, wheel inventory and Freefall clock attribution | Audit resolved dependencies, assets, binaries and SBOM |
+| Windows base | Hashed wheel lock, native compilation, offline install, CI launch and stop | Verify fresh-machine installation, upgrade, rollback and compiler provenance |
+| Perception and control | Pillow and opt-in WGC, UIA focus ancestry, caret and last-input checks | Validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
+| Agent | Two wire formats, synthetic probe, review-model veto, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
 | Voice | One-turn SAPI, partial transcription and optional voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
-| UX | Compact stop panel and local click crop | Accessible onboarding, clear sharing indicator, keyboard navigation and click-through annotation overlay |
-| Performance | Synthetic transport fixture | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
+| UX | DPI-scaled panel, keyboard controls, preview and click crop | Accessible onboarding, validate trusted activity indicator and click-through annotation overlay |
+| Performance | Synthetic transport and hosted Windows pixel fixtures | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
 | Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
 
 Never trade user consent for faster execution. A failed safety gate blocks release regardless of benchmark results.

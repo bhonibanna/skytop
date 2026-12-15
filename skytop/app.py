@@ -50,6 +50,7 @@ def main():
         return
 
     status = tk.StringVar(value="Use a disposable Notepad document only.")
+    activity = tk.StringVar(value="Idle")
     bar = tk.Frame(root)
     bar.pack(fill="x", padx=8, pady=6)
     panel = tk.Frame(root)
@@ -104,6 +105,7 @@ def main():
         preview.image = None
         approve.config(state="disabled")
         compact(False)
+        activity.set("Idle")
         status.set("Stopped. Pending permission cleared.")
 
     def stop_if_hidden(event):
@@ -114,6 +116,7 @@ def main():
 
     def launch(g, job):
         compact(True)
+        activity.set("Waiting")
         status.set("Focus the Notepad editor within 3 seconds. Keep the mouse still.")
         def worker():
             try:
@@ -153,6 +156,7 @@ def main():
                  max(100, min(650, root.winfo_screenheight()-320)))
 
         def snapshot():
+            events.put(("activity", g, "Local capture"))
             frame = inspect_window.capture(limit, lambda: session.generation != g)
             events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol)))
         launch(g, snapshot)
@@ -180,6 +184,7 @@ def main():
             dialog.destroy()
             if g != session.generation:
                 return
+            activity.set("Sharing")
             status.set("Reading approved image…")
             display("")
             def worker():
@@ -223,6 +228,7 @@ def main():
                                    f"{endpoint} using {selected}? Usage charges may apply. "
                                    "No screen capture or microphone.", default="no"):
             return
+        activity.set("Test image")
         status.set("Testing provider with a synthetic image…")
         def worker():
             try:
@@ -262,6 +268,7 @@ def main():
             return
 
         def observe():
+            events.put(("activity", g, "Watch on" if live else "Sharing"))
             target = desktop.identify()
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
@@ -328,6 +335,7 @@ def main():
         preview.image = None
         approve.config(state="disabled")
         def act():
+            events.put(("activity", g, "Editing"))
             changed = desktop.execute(action, ctx, lambda: session.generation != g)
             events.put(("acted", g, (changed, guide.advance(action, changed))))
         launch(g, act)
@@ -357,6 +365,7 @@ def main():
                 "60 seconds? Speaking interrupts playback and fills Instruction for review.",
                 default="cancel"):
             return
+        activity.set("Mic on" if listen or duplex else "Reading")
         status.set("Mic on • Speak to interrupt" if duplex else
                    "Mic on • Listening for one phrase…" if listen else "Speaking…")
         def worker():
@@ -383,7 +392,13 @@ def main():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "activity":
+                activity.set(data)
+                continue
+            if kind not in ("tick", "scene", "excerpt"):
+                activity.set("Idle")
             if kind == "snapshot":
+                activity.set("Preview")
                 compact(False)
                 inspect_preview(g, data)
                 continue
@@ -424,6 +439,7 @@ def main():
                     pending = action, ctx, guide
                     root.after(30000, expire, g, pending)
                     approve.config(state="normal")
+                    activity.set("Review")
                     status.set("Review one proposed edit within 30 seconds.")
                 else:
                     status.set("Read-only answer")
@@ -433,7 +449,10 @@ def main():
 
     tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white",
               relief="flat", padx=10, pady=7, takefocus=True).pack(side="left", padx=(0, 10))
-    tk.Label(bar, textvariable=status, wraplength=int(300*scale)).pack(side="left")
+    tk.Label(bar, textvariable=activity, background="#183d53", foreground="white",
+             padx=8, pady=7).pack(side="left", padx=(0, 8))
+    tk.Label(bar, textvariable=status, wraplength=int(220*scale), anchor="w",
+             justify="left").pack(side="left", fill="x", expand=True)
     ttk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
     ttk.Button(controls, text="Test model", command=check_provider).pack(side="left")
     ttk.Button(controls, width=6, text="Ask", command=ask).pack(side="left")

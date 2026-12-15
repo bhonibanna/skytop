@@ -8,7 +8,7 @@ Use a disposable Windows 10/11 VM, non-admin user, no private data.
 - [ ] Check Windows Win+H dictation and SAPI output; voice typing depends on OS settings. Test Listen, Stop and playback purge mid-sentence.
 - [ ] Verify local Ollama and each selected cloud endpoint separately; review privacy, model image support, redirect rejection, no key in logs.
 - [ ] Adversarial screen prompt injection, misleading approval descriptions, sensitive dialogs, race between target validation and input. No production use until independent security review.
-- [ ] Add lockfile, dependency audit, real Windows integration tests, installer signing and accessibility.
+- [ ] Review wheel hashes and dependencies, interactive Windows integration, installer signing and accessibility.
 - [ ] Maintainer approves license and merge. No release before all applicable gates pass.
 
 CI exercises a blank owned Tk surface on Windows. It checks client-area dimensions against Pillow and sends WM_NULL. It never exercises real Notepad input. Record build, Windows version, display topology, model ID, timing samples and manual outcomes for each gate. Test the classic Edit and modern RichEdit controls separately. Refuse unsupported control classes. Verify the crop excludes non-client chrome, other tabs and overlapping content. Validate Stop while minimized, watch expiry, and focus changes during model requests.
@@ -34,3 +34,5 @@ The Windows runner for [9e15970](https://github.com/bhonibanna/skytop/actions/ru
 On each target Windows machine, start with one blank disposable editor. Run `python -m benchmarks.notepad` from the checkout. After confirmation focus that editor. This runs ten real capture, focus, accessibility, caret and encoding checks locally. It sends no model traffic or input. Switch away to interrupt. Record only the aggregate JSON result. Repeat with SKYTOP_CAPTURE set to wgc after the native build. Compare OS build, monitor count and DPI. A pass cannot sign off voice, desktop accuracy, privacy, manual takeover or security review.
 
 GitHub-hosted Windows CI also tries a new blank Notepad process and accepts only the exact process and selected editor it started. NOTEPAD_RESULT records support or an unverified reason. It never attaches to an existing document, writes text, saves pixels or contacts a provider. A hosted Server result does not replace Windows client testing.
+
+[Run 53](https://github.com/bhonibanna/skytop/actions/runs/49666812705) exercised the mapped Tk window, Stop, isolated install and synthetic capture. The WGC grid median was 132.69 ms and p95 was 196.25 ms. [Another runner](https://github.com/bhonibanna/skytop/actions/runs/49666684706) took 4075.16 ms on the first WGC frame. Hardware and startup variability prevent a general speedup claim. Pillow remains the default for Notepad.

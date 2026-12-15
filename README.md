@@ -85,3 +85,5 @@ Keyboard navigation uses Tab through the controls, Ctrl+Enter in Instruction to 
 ## Guided follow-up edits
 
 After a visible editor change, verify the result yourself. **Verify & continue** asks you to confirm the previous result and authorize one fresh frame for the same goal. The planner receives only the original instruction, completed edit kinds and current image. Every new edit still needs individual approval. Repeated actions, target or configuration changes, missing visible change or five edits end the sequence. Stop clears the continuation. A pixel difference cannot establish whether a task was completed.
+
+The dark activity label beside Stop is controlled by the application. It identifies local previews, sharing, Watch, editing and microphone use separately from untrusted response text. Idle indicates that the UI has no active session. It cannot certify that a remote service deleted submitted data or that a cancelled native call has already returned.
