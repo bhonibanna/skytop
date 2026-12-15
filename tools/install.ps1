@@ -8,6 +8,29 @@ param(
 $ErrorActionPreference = "Stop"
 $source = Split-Path -Parent $PSScriptRoot
 $dest = [IO.Path]::GetFullPath($Destination)
+$manifest = Join-Path $source 'SHA256SUMS'
+$verified = @{}
+if (Test-Path -LiteralPath $manifest) {
+    foreach ($line in (Get-Content -LiteralPath $manifest)) {
+        if ($line -notmatch '^([a-f0-9]{64})  ([a-zA-Z0-9._/-]+)$') { throw "Invalid manifest entry" }
+        $digest = $Matches[1]
+        $name = $Matches[2]
+        if ($name.StartsWith('/') -or $name.Contains('..') -or $verified.ContainsKey($name)) {
+            throw "Invalid path in preview manifest"
+        }
+        $file = Join-Path $source $name
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $digest) {
+            throw "Preview integrity check failed"
+        }
+        $verified[$name] = $true
+    }
+    foreach ($required in @('windows.lock','tools/install.ps1','skytop/app.py','skytop/skytop_capture.dll')) {
+        if (!$verified.ContainsKey($required)) { throw "Incomplete preview" }
+    }
+    foreach ($module in (Get-ChildItem -LiteralPath (Join-Path $source 'skytop') -File -Filter '*.py')) {
+        if (!$verified.ContainsKey("skytop/$($module.Name)")) { throw "Unexpected module" }
+    }
+}
 if (Test-Path -LiteralPath $dest) { throw "Use a new directory for each build" }
 function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
     & $Exe @Arguments

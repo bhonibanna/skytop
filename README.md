@@ -95,3 +95,9 @@ In Instruction enter a single digit, `+`, `-`, `*`, `/` or `=`. You can also dic
 This command uses Windows UI Automation without a model, screenshot, coordinate click or global keyboard input. It checks the package family, window, accessibility path, button identity, display and recent user activity. The command invokes at most one button. An unchanged display can be normal for operators. Never assume a failed verification means the press did not happen. Inspect remains read-only.
 
 This feature needs the modern Microsoft Calculator with a directly owned window and recognized controls. Hosted or unsupported UI trees may be refused. Real Calculator interaction remains subject to the Windows acceptance matrix.
+
+### Create a local test archive
+
+After the native build, run `python tools/package_preview.py Skytop-preview.zip` from a trusted checkout. Use a fresh output filename. The archive contains the runtime sources, DLL, lockfile, install script and notices. It excludes wheels, environment files, tests and build intermediates. For offline installation copy the previously downloaded wheels directory alongside windows.lock in the extracted folder. Use the install command above from that folder. The preview requires Python 3.12 x64 with Tk.
+
+The installer verifies the included SHA256SUMS before installing from a preview. These hashes detect damaged files. They cannot establish who built the archive. Only use a trusted local build. The archive is unsigned and the CI job does not publish it.
