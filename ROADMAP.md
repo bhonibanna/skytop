@@ -32,3 +32,20 @@ A signed-off Windows test matrix, reproducible installer, documented provider se
 
 ## Next work item
 Verify private Windows capture, accessibility and interruption on real Windows 10 and 11. Measure first-token latency and target accuracy before widening control.
+
+## Production target
+
+The branch name identifies the development line. The end goal is a maintained production Windows application. Each milestone needs implementation, regression tests, operator documentation and evidence against the acceptance criteria. Record incomplete checks explicitly.
+
+| Milestone | Evidence so far | Remaining exit criteria |
+| --- | --- | --- |
+| Source and licensing | Three source reviews and Freefall clock attribution | Audit resolved dependencies, assets, binaries and SBOM |
+| Windows base | Python pins, CI matrix and owned-window smoke test | Hash-locked clean build and repeatable installation |
+| Perception and control | Notepad client capture, guarded input, focus and pointer checks | WGC, UIA password exclusions, mixed DPI, reliable target selection and action verification across approved apps |
+| Agent | Two wire formats, bounded read-only streaming and one-edit consent | Cancellation of blocked I/O, model capability negotiation, optional fast advisory model, verified recovery and multi-step planning |
+| Voice | One-turn SAPI and manual interruption | Duplex audio, VAD, echo handling, automatic barge-in, microphone privacy and measured stop latency |
+| UX | Compact stop panel and local click crop | Accessible onboarding, clear sharing indicator, keyboard navigation and click-through annotation overlay |
+| Performance | Synthetic transport fixture | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
+| Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
+
+Never trade user consent for faster execution. A failed safety gate blocks release regardless of benchmark results.

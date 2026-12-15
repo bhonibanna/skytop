@@ -135,8 +135,15 @@ def main():
 
             if live:
                 events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
+                def partial(text, first):
+                    events.put(("tick", g, f"AI • {first:.0f} ms to first text • " + text[:80]))
+
+                def describe(frame, cancelled):
+                    return model.describe(endpoint, selected, key, prompt, frame, protocol,
+                                          cancelled, partial)
+
                 count = watch.monitor(lambda: desktop.capture(target),
-                                      lambda frame, cancel: infer(frame, cancel)[0],
+                                      describe,
                                       lambda n, text: events.put(("scene", g, (n, text))), valid)
                 events.put(("done", g, f"Watch ended after {count} requests."))
             else:
