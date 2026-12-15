@@ -28,3 +28,9 @@ Run `python -m benchmarks.windows_capture --strict` after the native build. Keep
 The Windows runner for [9e15970](https://github.com/bhonibanna/skytop/actions/runs/49666096569) captured ten correct 400 × 260 synthetic grids per backend. Median / p95 were 2.82 / 3.52 ms for Pillow and 139.96 / 215.31 ms for the first WGC implementation. This is a hosted fixture baseline only. Compare cold versus repeated captures on the same hardware. The revised bridge caches the D3D device per thread, never window sessions or frame contents.
 
 - [ ] Use a disposable multi-step edit. Verify each new screenshot and edit requires fresh approval. Attempt an identical second edit and a window switch. Check Stop clears the continuation, and an unchanged result or fifth edit disables continuation.
+
+## Interactive Notepad preflight
+
+On each target Windows machine, start with one blank disposable editor. Run `python -m benchmarks.notepad` from the checkout. After confirmation focus that editor. This runs ten real capture, focus, accessibility, caret and encoding checks locally. It sends no model traffic or input. Switch away to interrupt. Record only the aggregate JSON result. Repeat with SKYTOP_CAPTURE set to wgc after the native build. Compare OS build, monitor count and DPI. A pass cannot sign off voice, desktop accuracy, privacy, manual takeover or security review.
+
+GitHub-hosted Windows CI also tries a new blank Notepad process and accepts only the exact process and selected editor it started. NOTEPAD_RESULT records support or an unverified reason. It never attaches to an existing document, writes text, saves pixels or contacts a provider. A hosted Server result does not replace Windows client testing.

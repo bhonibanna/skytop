@@ -40,3 +40,6 @@ jobs:
       - name: Measure owned window capture if an interactive desktop is available
         if: runner.os == 'Windows'
         run: python -m benchmarks.windows_capture
+      - name: Probe a fresh hosted Notepad without edits or network
+        if: runner.os == 'Windows'
+        run: python -m benchmarks.hosted_notepad
