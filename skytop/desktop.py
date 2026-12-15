@@ -1,5 +1,6 @@
 """Guarded Windows Notepad sandbox. No global input injection."""
 import ctypes
+from . import accessibility
 from ctypes import wintypes as wt
 from dataclasses import dataclass, field
 import io
@@ -85,9 +86,13 @@ def capture(target):
     l, t, r, b = target.bounds
     if r <= l or b <= t or (r-l)*(b-t) > 20_000_000:
         raise RuntimeError("Unsupported geometry")
+    accessibility.check(target)
+    if identify() != target:
+        raise RuntimeError("Focus changed during accessibility check")
     image = ImageGrab.grab(window=target.editor)
     if image.size != (r-l, b-t) or identify() != target:
         raise RuntimeError("Capture mismatch")
+    accessibility.check(target)
     buf = io.BytesIO()
     image.save(buf, format="PNG", compress_level=2)
     return Context(target, buf.getvalue(), *image.size)

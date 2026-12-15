@@ -12,3 +12,5 @@ Use a disposable Windows 10/11 VM, non-admin user, no private data.
 - [ ] Maintainer approves license and merge. No release before all applicable gates pass.
 
 CI exercises a blank owned Tk surface on Windows. It checks client-area dimensions against Pillow and sends WM_NULL. It never exercises real Notepad input. Record build, Windows version, display topology, model ID, timing samples and manual outcomes for each gate. Test the classic Edit and modern RichEdit controls separately. Refuse unsupported control classes. Verify the crop excludes non-client chrome, other tabs and overlapping content. Validate Stop while minimized, watch expiry, and focus changes during model requests.
+
+- [ ] Inspect the focused UIA ancestry on classic and modern Notepad. Verify denial before capture on password, disabled, cross-process and missing editor nodes. Repeat after changing focus mid-capture. CI initializes the native UIA walker and uses simulated ancestry for policy coverage.

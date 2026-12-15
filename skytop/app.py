@@ -100,7 +100,14 @@ def main():
             try:
                 time.sleep(3)
                 if session.generation == g:
-                    job()
+                    import pythoncom
+                    pythoncom.CoInitialize()
+                    try:
+                        job()
+                    finally:
+                        from .accessibility import clear_client
+                        clear_client()
+                        pythoncom.CoUninitialize()
             except Exception as exc:
                 events.put(("done", g, "Stopped. Check focus, editor and connection. " + type(exc).__name__))
         threading.Thread(target=worker, daemon=True).start()

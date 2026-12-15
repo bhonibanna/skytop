@@ -8,3 +8,5 @@ Run python -m pip check after installing requirements.txt. CI checks Windows imp
 ## Freefall
 
 skytop/freefall_clock.py is copied from [src/freefall/clock.py at e927745](https://github.com/walidboulanouar/freefall/blob/e92774592e0f7502c630040acdf3fe2df6da1872/src/freefall/clock.py). Copyright (c) 2026 Freefall contributors. See [full MIT notice](licenses/Freefall-MIT.txt). Include that notice in all distributions containing the clock. No Freefall runtime dependencies added.
+
+Windows UI Automation uses comtypes 1.4.11 (MIT). Include its wheel license in packaged distributions. UIAutomationCore.dll comes from Windows and is not bundled.

@@ -41,3 +41,7 @@ Run `python -m benchmarks.loopback` with Pillow. The fixture encodes a synthetic
 Watch requires streamed text via OpenAI-compatible SSE or native Ollama JSON lines. It shows provisional text at most ten times a second. The first-text timer starts just before the HTTP call and excludes capture and request encoding. Partial content is display-only. A truncated stream fails the turn. Ask retains a complete validated JSON plan and separate approval.
 
 Provider requests run in a separate spawned process reused within one Watch session. The parent polls at 40 ms intervals during response waits and imposes a 35-second request deadline. It closes the worker when a session ends, loses focus or is cancelled. This isolates blocking network calls, without sandboxing the child or undoing data already sent. Startup, local pipe writes and native capture may delay cancellation. The interval is not a guaranteed stop time.
+
+### Accessibility preflight
+
+UI Automation checks the focused control and up to 24 nodes including the editor and its owning Notepad window before and after each capture. Unknown ownership, protected controls, missing focus or a provider error block sharing. Only structural properties are queried. This does not detect secrets typed into plain text, redact other pixels or make sensitive documents safe. Unsupported Notepad accessibility trees fail closed.
