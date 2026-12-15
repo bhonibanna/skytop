@@ -41,6 +41,12 @@ class ThreadInfo(ctypes.Structure):
     ] + [("rect", wt.RECT)]
 
 
+def client_bounds(gui, hwnd):
+    left, top, right, bottom = gui.GetClientRect(hwnd)
+    return (*gui.ClientToScreen(hwnd, (left, top)),
+            *gui.ClientToScreen(hwnd, (right, bottom)))
+
+
 def identify():
     import win32gui as gui
     import win32process
@@ -69,7 +75,7 @@ def identify():
             or gui.GetClassName(info.focus).lower() not in ("edit", "richeditd2dpt", "richedit50w")
             or gui.GetWindowLong(info.focus, -16) & 0x20):
         raise RuntimeError("Focus a plain editor")
-    return Target(hwnd, pid, gui.GetWindowRect(hwnd), info.focus)
+    return Target(hwnd, pid, client_bounds(gui, info.focus), info.focus)
 
 
 def capture(target):
@@ -79,7 +85,7 @@ def capture(target):
     l, t, r, b = target.bounds
     if r <= l or b <= t or (r-l)*(b-t) > 20_000_000:
         raise RuntimeError("Unsupported geometry")
-    image = ImageGrab.grab(window=target.hwnd)
+    image = ImageGrab.grab(window=target.editor)
     if image.size != (r-l, b-t) or identify() != target:
         raise RuntimeError("Capture mismatch")
     buf = io.BytesIO()

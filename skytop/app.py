@@ -86,6 +86,12 @@ def main():
         compact(False)
         status.set("Stopped. Pending permission cleared.")
 
+    def stop_if_hidden(event):
+        if event.widget == root and not panel.winfo_manager():
+            root.after_idle(stop)
+
+    root.bind("<Unmap>", stop_if_hidden)
+
     def launch(g, job):
         compact(True)
         status.set("Focus the Notepad editor within 3 seconds. Keep the mouse still.")
@@ -112,7 +118,7 @@ def main():
             status.set(str(exc))
             return
         protocol = native.get()
-        scope = "up to 12 changed whole-window images over 60 seconds" if live else "one whole-window image"
+        scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
         if not messagebox.askyesno("Share Notepad", f"Send {scope} and instruction to {endpoint} using {selected}? Include only disposable data.", default="no"):
             return
 
