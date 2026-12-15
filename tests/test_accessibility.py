@@ -37,7 +37,7 @@ class Privacy(unittest.TestCase):
 
     def test_deny_before_pixels(self):
         pil = Mock()
-        with patch.dict(sys.modules, PIL=pil), patch("skytop.desktop.identify", return_value=self.target), \
+        with patch.dict(sys.modules, PIL=pil, win32gui=Mock()), patch("skytop.desktop.identify", return_value=self.target), \
                 patch.object(a, "check", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 capture(self.target)

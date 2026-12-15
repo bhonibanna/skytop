@@ -261,6 +261,9 @@ def main():
                 else:
                     ctx = desktop.capture(target)
                     reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                    if action and action.kind == "type" and ctx.insertion is None:
+                        events.put(("done", g, "Clear the selection, place the caret and ask again."))
+                        return
                     if action and reviewer:
                         events.put(("tick", g, "Checking proposed edit with review model…"))
                         allowed = transport.query((endpoint, reviewer, key, prompt), None,
@@ -279,7 +282,7 @@ def main():
         if pending is None:
             return
         action, ctx = pending
-        detail = (f"Insert exactly {len(action.text)} characters at the caret:\n{action.text!r}"
+        detail = (f"Insert exactly {len(action.text)} characters at editor offset {ctx.insertion}:\n{action.text!r}"
                   if action.kind == "type" else
                   f"Click editor pixel ({action.x}, {action.y}) shown in the preview.")
         if not messagebox.askyesno("Confirm one Notepad edit", f"Notepad window {ctx.target.hwnd}\n{detail}\nPlace the caret without selecting text. Allow once?", default="no"):

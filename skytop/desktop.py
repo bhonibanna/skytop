@@ -24,6 +24,7 @@ class Context:
     png: bytes = field(repr=False)
     width: int
     height: int
+    insertion: int | None = None
 
 
 def setup():
@@ -86,6 +87,7 @@ def identify():
 
 def capture(target):
     from PIL import ImageGrab
+    import win32gui as gui
     if identify() != target:
         raise RuntimeError("Target changed")
     l, t, r, b = target.bounds
@@ -94,6 +96,7 @@ def capture(target):
     accessibility.check(target)
     if identify() != target:
         raise RuntimeError("Focus changed during accessibility check")
+    before = selection(gui, target.editor)
     if os.environ.get("SKYTOP_CAPTURE", "pillow") == "wgc":
         from . import wgc
         image = wgc.grab(target)
@@ -104,9 +107,12 @@ def capture(target):
     if image.size != (r-l, b-t) or identify() != target:
         raise RuntimeError("Capture mismatch")
     accessibility.check(target)
+    after = selection(gui, target.editor)
+    if before != after:
+        raise RuntimeError("Selection changed during capture")
     buf = io.BytesIO()
     image.save(buf, format="PNG", compress_level=2)
-    return Context(target, buf.getvalue(), *image.size)
+    return Context(target, buf.getvalue(), *image.size, after)
 
 
 def client_point(ctx, action, gui):
@@ -122,19 +128,28 @@ def client_point(ctx, action, gui):
     return x | (y << 16)
 
 
-def caret(gui, editor):
+def selection(gui, editor):
     # EM_GETSEL packs two 16-bit positions. Refuse ambiguous large offsets.
     _, packed = gui.SendMessageTimeout(editor, 0xB0, 0, 0, 2, 250)
     packed &= 0xFFFFFFFF
     start, end = packed & 0xFFFF, packed >> 16
     if packed == 0xFFFFFFFF or start != end:
-        raise RuntimeError("Clear the selection or choose a shorter document")
+        return None
     return start
 
 
-def insert(gui, editor, text, guard):
+def caret(gui, editor):
+    pos = selection(gui, editor)
+    if pos is None:
+        raise RuntimeError("Clear the selection or choose a shorter document")
+    return pos
+
+
+def insert(gui, editor, text, guard, expected=None):
     guard()
     pos = caret(gui, editor)
+    if expected is not None and expected != pos:
+        raise RuntimeError("Caret no longer matches approved frame")
     if pos + len(text) >= 65535:
         raise RuntimeError("Unsupported caret range")
     for char in text:
@@ -149,16 +164,30 @@ def insert(gui, editor, text, guard):
         time.sleep(.015)
 
 
+class LastInput(ctypes.Structure):
+    _fields_ = [("size", wt.UINT), ("timestamp", wt.DWORD)]
+
+
+def last_input():
+    info = LastInput()
+    info.size = ctypes.sizeof(info)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        raise RuntimeError("Cannot detect user takeover")
+    return info.timestamp
+
+
 def execute(action, context, cancelled):
     if type(context) is not Context or context.target.editor == context.target.hwnd:
         raise RuntimeError("Read-only surface")
     import win32gui as gui
     import win32api
     target = context.target
+    stamp = last_input()
     pointer = gui.GetCursorPos()
 
     def guard():
         if (cancelled() or identify() != target or gui.GetCursorPos() != pointer
+                or last_input() != stamp
                 or any(win32api.GetAsyncKeyState(k) & 0x8000 for k in (1, 2, 4, 16, 17, 18, 91, 92))
                 or cancelled()):
             raise RuntimeError("Interrupted")
@@ -170,11 +199,15 @@ def execute(action, context, cancelled):
     if action.kind == "click":
         point = client_point(context, action, gui)
         guard()
-        gui.SendMessageTimeout(target.editor, 0x201, 1, point, 2, 250)
-        # Always release the button on the same control.
-        gui.SendMessageTimeout(target.editor, 0x202, 0, point, 2, 250)
+        try:
+            gui.SendMessageTimeout(target.editor, 0x201, 1, point, 2, 250)
+        finally:
+            # Even a timed-out down message may have reached its recipient.
+            gui.SendMessageTimeout(target.editor, 0x202, 0, point, 2, 250)
     elif action.kind == "type":
-        insert(gui, target.editor, action.text, guard)
+        if context.insertion is None:
+            raise RuntimeError("No verified insertion point")
+        insert(gui, target.editor, action.text, guard, context.insertion)
     else:
         raise RuntimeError("Unsupported action")
     time.sleep(.15)
