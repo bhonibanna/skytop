@@ -85,7 +85,7 @@ def identify():
     return Target(hwnd, pid, client_bounds(gui, info.focus), info.focus)
 
 
-def capture(target):
+def capture(target, *, cache=None):
     from PIL import ImageGrab
     import win32gui as gui
     if identify() != target:
@@ -110,6 +110,8 @@ def capture(target):
     after = selection(gui, target.editor)
     if before != after:
         raise RuntimeError("Selection changed during capture")
+    if cache is not None:
+        return Context(target, cache.encode(image), *image.size, after)
     buf = io.BytesIO()
     image.save(buf, format="PNG", compress_level=2)
     return Context(target, buf.getvalue(), *image.size, after)

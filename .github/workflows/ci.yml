@@ -54,3 +54,6 @@ jobs:
       - name: Check SAPI synthesis and interruption in memory
         if: runner.os == 'Windows'
         run: python -m benchmarks.sapi
+      - name: Compare unchanged Watch frame encoding on Windows
+        if: runner.os == 'Windows'
+        run: python -m benchmarks.watch_cache

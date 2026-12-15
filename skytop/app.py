@@ -342,8 +342,10 @@ def main():
                     def describe(frame, cancelled):
                         return transport.query(config, frame, protocol, cancelled, partial)
 
-                    count = watch.monitor(lambda: desktop.capture(target), describe,
-                                          lambda n, text: events.put(("scene", g, (n, text))), valid)
+                    cache = watch.FrameCache()
+                    count = watch.monitor(lambda: desktop.capture(target, cache=cache), describe,
+                                          lambda n, text: events.put(("scene", g, (n, text))), valid,
+                                          activity=desktop.last_input, stopped=lambda: g != session.generation)
                     events.put(("done", g, f"Watch ended after {count} requests."))
                 else:
                     ctx = desktop.capture(target)

@@ -22,7 +22,7 @@ class MonitorTests(TestCase):
         self.assertEqual(self.now, 60)
 
     def test_budget(self):
-        self.assertEqual(self.run_watch(lambda t: bytes([t])), 12)
+        self.assertEqual(self.run_watch(lambda t: bytes([int(2*t)])), 12)
 
     def test_late(self):
         def slow(frame, cancel):
@@ -51,3 +51,47 @@ class MonitorTests(TestCase):
         with self.assertRaises(InterruptedError):
             model.ask("http://localhost", "m", "", "x", b"x", 1, 1, cancelled=lambda: True)
         build.return_value.open.assert_not_called()
+
+    def test_no_post_inference_sleep(self):
+        times = []
+        def slow(frame, cancel):
+            times.append(self.now)
+            self.now += 1.7
+            return "ok"
+        self.run_watch(lambda t: str(t).encode(), slow)
+        self.assertAlmostEqual(times[1], 1.7)
+        self.assertEqual(len(times), 12)
+
+    def test_input_burst_settles_once(self):
+        now = [0.]
+        samples = []
+        def sample():
+            samples.append(now[0])
+            return SimpleNamespace(png=b"A" if now[0] == 0 else b"B")
+        watch.monitor(sample, lambda f,c: "", lambda n,r: None, lambda: True,
+                      clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0]+s),
+                      activity=lambda: min(8, int(now[0]*10)),
+                      stopped=lambda: now[0] >= 1.2)
+        self.assertEqual(len(samples), 2)
+        self.assertTrue(1.01 < samples[1] < 1.10)
+
+    def test_idle_stop_latency(self):
+        now = [0.]
+        watch.monitor(lambda: SimpleNamespace(png=b"x"), lambda *_: "ok", lambda *_: None,
+                      lambda: True, clock=lambda: now[0],
+                      sleep=lambda s: now.__setitem__(0, now[0]+s),
+                      stopped=lambda: now[0] >= .15)
+        self.assertLess(now[0], .20)
+
+    def test_cache_invalidates_single_changed_pixel(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Needs Pillow")
+        cache = watch.FrameCache()
+        original = Image.new("RGB", (640, 360), "white")
+        first = cache.encode(original)
+        other = original.copy()
+        self.assertIs(first, cache.encode(other))
+        other.putpixel((639, 359), (255, 254, 255))
+        self.assertNotEqual(first, cache.encode(other))

@@ -24,7 +24,7 @@ Native control uses focused child HWNDs and bounded window messages, with no glo
 
 ## Read-only Watch and provider choice
 
-Watch samples the same focused Notepad window one second after each iteration. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
+Watch checks the same focused Notepad window. It waits for a 220 ms quiet period after bursts of input, spaces requests at least 500 ms apart, and counts inference time toward that spacing. Idle sampling backs off to 800 ms. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
 
 Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Ask requires a vision model capable of the JSON plan format.
 
@@ -105,3 +105,5 @@ The installer verifies the included SHA256SUMS before installing from a preview.
 ### Focus handoff
 
 After permission, Skytop waits up to eight seconds for the selected app. The first eligible target must be stable with no new Windows input for 300 ms. The check runs every 40 ms. A change of target or user input resets the settling timer. Approval and guided continuation are bound to the original editor. Ctrl+Alt+Esc cancels while focus is elsewhere. The short settling interval is separate from capture, speech and provider latency.
+
+Watch compares complete RGB frames before encoding. Unchanged pixels reuse a single in-memory PNG for the session. Edits always use fresh capture and validation. Run `python -m benchmarks.watch_cache` to compare median processing time on 30 pairs of synthetic 1080p frames. This measures only local PNG preparation.
