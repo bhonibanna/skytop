@@ -45,3 +45,9 @@ Provider requests run in a separate spawned process reused within one Watch sess
 ### Accessibility preflight
 
 UI Automation checks the focused control and up to 24 nodes including the editor and its owning Notepad window before and after each capture. Unknown ownership, protected controls, missing focus or a provider error block sharing. Only structural properties are queried. This does not detect secrets typed into plain text, redact other pixels or make sensitive documents safe. Unsupported Notepad accessibility trees fail closed.
+
+### Experimental Windows Graphics Capture
+
+Build with `native\build.cmd` on Windows x64 with Visual Studio 2022 C++ desktop tools and a recent Windows SDK. Set `$env:SKYTOP_CAPTURE="wgc"` before launching. Requires a D3D11 GPU and cursor exclusion support. WGC acquires the Notepad top-level window locally, then copies only the editor rectangle into CPU memory. Geometry disagreement or unsupported capture stops the request. No display-wide fallback. Remove the variable to return to the default Pillow path.
+
+The bridge currently opens a new session per sample. CI builds and loads the DLL and tests rejection of invalid inputs. Real GPU capture, crop accuracy, border behavior and performance require interactive validation. Keep the Windows sharing border visible.

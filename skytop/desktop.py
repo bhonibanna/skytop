@@ -5,6 +5,7 @@ from ctypes import wintypes as wt
 from dataclasses import dataclass, field
 import io
 import ntpath
+import os
 import sys
 import time
 
@@ -89,7 +90,13 @@ def capture(target):
     accessibility.check(target)
     if identify() != target:
         raise RuntimeError("Focus changed during accessibility check")
-    image = ImageGrab.grab(window=target.editor)
+    if os.environ.get("SKYTOP_CAPTURE", "pillow") == "wgc":
+        from . import wgc
+        image = wgc.grab(target)
+    elif os.environ.get("SKYTOP_CAPTURE", "pillow") == "pillow":
+        image = ImageGrab.grab(window=target.editor)
+    else:
+        raise ValueError("Unknown capture backend")
     if image.size != (r-l, b-t) or identify() != target:
         raise RuntimeError("Capture mismatch")
     accessibility.check(target)

@@ -24,5 +24,7 @@ jobs:
           python -m pip check
       - if: runner.os == 'Windows'
         run: python -c "import tkinter, pythoncom, win32gui, win32process, win32com.client, PIL.ImageGrab, skytop.app"
+      - if: runner.os == 'Windows'
+        run: .\native\build.cmd
       - run: python -m compileall -q skytop tests
       - run: python -m unittest discover -s tests -v
