@@ -87,3 +87,11 @@ Keyboard navigation uses Tab through the controls, Ctrl+Enter in Instruction to 
 After a visible editor change, verify the result yourself. **Verify & continue** asks you to confirm the previous result and authorize one fresh frame for the same goal. The planner receives only the original instruction, completed edit kinds and current image. Every new edit still needs individual approval. Repeated actions, target or configuration changes, missing visible change or five edits end the sequence. Stop clears the continuation. A pixel difference cannot establish whether a task was completed.
 
 The dark activity label beside Stop is controlled by the application. It identifies local previews, sharing, Watch, editing and microphone use separately from untrusted response text. Idle indicates that the UI has no active session. It cannot certify that a remote service deleted submitted data or that a cancelled native call has already returned.
+
+## Local Calculator button (experimental)
+
+In Instruction enter a single digit, `+`, `-`, `*`, `/` or `=`. You can also dictate and review a phrase like “press plus”. Select **Calculator**, then focus Microsoft Calculator in standard mode within three seconds. Confirm the exact button and displayed value. Refocus the same Calculator window before the countdown ends.
+
+This command uses Windows UI Automation without a model, screenshot, coordinate click or global keyboard input. It checks the package family, window, accessibility path, button identity, display and recent user activity. The command invokes at most one button. An unchanged display can be normal for operators. Never assume a failed verification means the press did not happen. Inspect remains read-only.
+
+This feature needs the modern Microsoft Calculator with a directly owned window and recognized controls. Hosted or unsupported UI trees may be refused. Real Calculator interaction remains subject to the Windows acceptance matrix.

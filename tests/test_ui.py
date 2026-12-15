@@ -29,6 +29,7 @@ def window():
             assert controls["Review edit"].instate(["disabled"])
             assert controls["Test model"].winfo_ismapped()
             assert controls["Inspect"].winfo_ismapped()
+            assert controls["Calculator"].winfo_ismapped()
             assert controls["Review edit"].winfo_ismapped()
             assert controls["Verify & continue"].instate(["disabled"])
             assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()

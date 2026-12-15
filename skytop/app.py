@@ -11,7 +11,7 @@ from tkinter import messagebox, ttk
 from .core import Session
 from .guide import Guide
 from .transport import Transport
-from . import desktop, model, watch, voice, diagnostics, inspect_window
+from . import desktop, model, watch, voice, diagnostics, inspect_window, calculator
 
 
 def emergency(session, events, ready):
@@ -56,7 +56,7 @@ def main():
     panel = tk.Frame(root)
     panel.pack(fill="both", expand=True, padx=12)
     tk.Label(panel, text="Skytop", font=("Segoe UI", 17, "bold")).pack(anchor="w")
-    tk.Label(panel, text="Ask or Watch in Notepad   •   Inspect Paint or Calculator read-only",
+    tk.Label(panel, text="Notepad assistant   •   Inspect a window   •   Calculator button",
              fg="#425774").pack(anchor="w", pady=(0, 6))
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
     name = tk.StringVar()
@@ -135,6 +135,50 @@ def main():
         threading.Thread(target=worker, daemon=True).start()
 
     native = tk.BooleanVar()
+
+    def calculator_button():
+        stop()
+        g = session.generation
+        try:
+            key = calculator.parse(instruction.get())
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        if not messagebox.askokcancel("Local Calculator command",
+                f"Focus Microsoft Calculator within 3 seconds to locate {key}. "
+                "No image or network request. Confirm separately before pressing.", default="cancel"):
+            return
+
+        def inspect_button():
+            proposal, _ = calculator.resolve(key)
+            events.put(("calculator", g, proposal))
+        launch(g, inspect_button)
+        status.set("Focus Calculator within 3 seconds.")
+
+    def confirm_button(g, proposal):
+        compact(False)
+        activity.set("Review")
+        if not session.propose(g, proposal.key, proposal):
+            return
+        if not messagebox.askyesno("Press one Calculator button",
+                f"Press {proposal.key!r} once in Microsoft Calculator?\n"
+                f"Current display: {proposal.display}\n"
+                "Return to the same Calculator within 3 seconds after confirming.",
+                default="no"):
+            stop()
+            return
+        if session.consume(g) != (proposal.key, proposal):
+            stop()
+            status.set("Calculator approval expired.")
+            return
+
+        def press():
+            events.put(("activity", g, "Calculator"))
+            changed = calculator.execute(proposal, lambda: session.generation != g)
+            events.put(("done", g, "Display changed. Verify the result." if changed else
+                        "Display unchanged. Check Calculator before continuing."))
+        launch(g, press)
+        status.set("Refocus Calculator within 3 seconds. Keep your hands still.")
 
     def inspect_once():
         stop()
@@ -397,6 +441,9 @@ def main():
                 continue
             if kind not in ("tick", "scene", "excerpt"):
                 activity.set("Idle")
+            if kind == "calculator":
+                confirm_button(g, data)
+                continue
             if kind == "snapshot":
                 activity.set("Preview")
                 compact(False)
@@ -466,6 +513,7 @@ def main():
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
+    ttk.Button(audio, text="Calculator", command=calculator_button).pack(side="left")
     next_button = ttk.Button(audio, text="Verify & continue", state="disabled",
                              command=lambda: ask(previous=continuation))
     next_button.pack(side="right")

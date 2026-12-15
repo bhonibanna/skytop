@@ -47,3 +47,6 @@ class Privacy(unittest.TestCase):
     def test_native_client(self):
         self.addCleanup(a.clear_client)
         self.assertTrue(a.client().RawViewWalker)
+        from comtypes.gen.UIAutomationClient import IUIAutomationInvokePattern
+        self.assertIsNotNone(IUIAutomationInvokePattern)
+        self.assertTrue(a.client().CreatePropertyCondition(30011, "num4Button"))
