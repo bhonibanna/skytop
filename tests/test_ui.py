@@ -33,6 +33,10 @@ def window():
             assert controls["Review edit"].winfo_ismapped()
             assert controls["Verify & continue"].instate(["disabled"])
             assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
+            controls["Hide settings"].invoke()
+            root.update_idletasks()
+            assert controls["Hide settings"].cget("text") == "Show settings"
+            controls["Hide settings"].invoke()
             controls["STOP  Ctrl+Alt+Esc"].invoke()
             root.update_idletasks()
             assert any(item.winfo_class() == "Label" and item.cget("text") == "Idle" and item.winfo_ismapped() for item in walk(root))
@@ -51,5 +55,82 @@ def window():
 with patch.object(app.tk, "Tk", window), patch.object(app.messagebox, "showerror") as error:
     app.main()
     assert completed and not error.called
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_streaming_dock(self):
+        script = """
+from skytop import app
+import tkinter as tk
+from unittest.mock import patch
+from types import SimpleNamespace
+from threading import Event
+
+original = tk.Tk
+completed = []
+started = Event()
+end = Event()
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+def window():
+    root = original()
+    def start():
+        entries = [w for w in walk(root) if w.winfo_class() == "TEntry"]
+        entries[1].insert(0, "fixture")
+        entries[-1].insert(0, "read")
+        buttons = {w.cget("text"): w for w in walk(root) if "command" in w.keys() and "text" in w.keys()}
+        buttons["Watch"].invoke()
+        def verify():
+            if not started.is_set():
+                root.after(25, verify)
+                return
+            def check():
+                try:
+                    texts = [w for w in walk(root) if w.winfo_class() == "Text" and w.winfo_ismapped()]
+                    assert len(texts) == 1 and texts[0].get("1.0","end-1c") == "Fresh answer"
+                    assert not buttons["Ask"].winfo_ismapped()
+                    stop = buttons["STOP  Ctrl+Alt+Esc"]
+                    assert stop.winfo_ismapped() and stop.winfo_x()+stop.winfo_width() <= root.winfo_width()
+                    stop.invoke()
+                    root.update_idletasks()
+                    assert buttons["Ask"].winfo_ismapped()
+                    assert buttons["Review edit"].instate(["disabled"])
+                    completed.append(True)
+                finally:
+                    end.set()
+                    root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+            root.after(250, check)
+        root.after(25, verify)
+    root.after_idle(lambda: root.after(150, start))
+    return root
+
+def monitor(capture, infer, publish, valid, **kwargs):
+    infer(None, lambda: False)
+    started.set()
+    end.wait(4)
+    return 1
+
+class FakeTransport:
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def query(self, config, frame, native, cancel, publish):
+        publish("Fresh", 10)
+        publish("Fresh answer", 10)
+        return "Fresh answer"
+
+def emergency(session, events, ready):
+    ready.put((True, False))
+
+with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", emergency), \
+     patch.object(app.messagebox, "askyesno", return_value=True), \
+     patch.object(app.desktop, "identify", return_value="owned"), \
+     patch.object(app.desktop, "await_focus", return_value="owned"), \
+     patch.object(app, "Transport", FakeTransport), patch.object(app.watch, "monitor", monitor):
+    app.main()
+    assert completed
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=20)

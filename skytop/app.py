@@ -19,81 +19,171 @@ def emergency(session, events, ready):
     if not user.RegisterHotKey(None, 1, 0x4003, 0x1B):
         ready.put(False)
         return
-    ready.put(True)
+    summon = bool(user.RegisterHotKey(None, 2, 0x4003, 0x20))
+    ready.put((True, summon))
     msg = wintypes.MSG()
     while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
         if msg.message == 0x312:
-            events.put(("stop", session.stop(), None))
+            if msg.wParam == 1:
+                events.put(("stop", session.stop(), None))
+            elif msg.wParam == 2:
+                events.put(("summon", session.generation, None))
 
 
 def main():
     desktop.setup()
     root = tk.Tk()
     root.title("Skytop • Windows preview")
-    root.configure(bg="#f5f7fb")
+    navy, mint, sheet, ink = "#122236", "#66E7C3", "#F1F5F8", "#172C41"
+    root.configure(bg=sheet)
     root.option_add("*Font", "{Segoe UI} 10")
-    root.option_add("*Label.Background", "#f5f7fb")
-    root.option_add("*Frame.Background", "#f5f7fb")
-    root.option_add("*Label.Foreground", "#172437")
+    root.option_add("*Label.Background", sheet)
+    root.option_add("*Frame.Background", sheet)
+    root.option_add("*Label.Foreground", ink)
     scale = max(1, root.winfo_fpixels("1i") / 96)
-    width = min(int(640*scale), root.winfo_screenwidth()-40)
-    height = min(int(670*scale), root.winfo_screenheight()-80)
+    width = min(int(670*scale), root.winfo_screenwidth()-40)
+    height = min(int(700*scale), root.winfo_screenheight()-80)
     expanded = f"{width}x{height}"
     root.geometry(expanded)
     session = Session()
     events = queue.Queue()
     ready = queue.Queue()
     threading.Thread(target=emergency, args=(session, events, ready), daemon=True).start()
-    if not ready.get(timeout=3):
+    shortcuts = ready.get(timeout=3)
+    if not shortcuts:
         messagebox.showerror("Safety", "Ctrl+Alt+Esc unavailable")
         root.destroy()
         return
 
-    status = tk.StringVar(value="Use a disposable Notepad document only.")
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    style.configure("TButton", font=("Segoe UI", 10), padding=(8, 6),
+                    background="#FFFFFF", foreground=ink, bordercolor="#D5DFE8",
+                    lightcolor="#FFFFFF", darkcolor="#FFFFFF")
+    style.map("TButton", background=[("pressed", "#D7E7EE"), ("active", "#E3F0F5")],
+              foreground=[("disabled", "#728398")])
+    style.configure("Primary.TButton", background="#006E61", foreground="white",
+                    lightcolor="#006E61", darkcolor="#006E61", bordercolor="#006E61")
+    style.map("Primary.TButton", background=[("pressed", "#054E49"), ("active", "#00806E")])
+    style.configure("TEntry", padding=6, bordercolor="#C4D3DF", fieldbackground="white")
+    style.map("TEntry", bordercolor=[("focus", "#007867")])
+    style.configure("TCheckbutton", background=sheet, foreground=ink)
+    style.configure("Live.Horizontal.TProgressbar", background=mint,
+                    troughcolor=navy, borderwidth=0, thickness=3)
+    status = tk.StringVar(value="Choose a model and try Test model before sharing.")
     activity = tk.StringVar(value="Idle")
-    bar = tk.Frame(root)
-    bar.pack(fill="x", padx=8, pady=6)
+    bar = tk.Frame(root, bg=navy)
+    bar.pack(fill="x")
+    header = tk.Frame(bar, bg=navy)
+    header.pack(fill="x", padx=14, pady=(10, 4))
+    mark = tk.Canvas(header, width=int(32*scale), height=int(32*scale),
+                     bg=navy, highlightthickness=0)
+    mark.pack(side="left", padx=(0, 6))
+    for y, color in [(16, "#4DA6E7"), (8, mint)]:
+        mark.create_line(*(int(v*scale) for v in [4, y+7, 15, y, 26, y+7]),
+                         fill=color, width=max(2, int(4*scale)), capstyle="round", joinstyle="round")
+    tk.Label(header, text="Skytop", bg=navy, fg="white",
+             font=("Segoe UI", 15, "bold")).pack(side="left", padx=(0, 13))
+    tk.Label(header, textvariable=activity, bg=navy, fg=mint,
+             font=("Segoe UI", 10, "bold")).pack(side="left")
+    meter = tk.Label(header, bg=navy, fg="#B4CADD", font=("Segoe UI", 9))
+    meter.pack(side="left", padx=10)
+    caption = tk.Label(bar, textvariable=status, bg=navy, fg="#C8D9EA",
+                       anchor="w", justify="left", wraplength=width-44)
+    caption.pack(fill="x", padx=18, pady=(0, 9))
+    progress = ttk.Progressbar(bar, style="Live.Horizontal.TProgressbar", maximum=60)
+    live_text = tk.Text(root, bg="#1B3148", fg="white", height=3, font=("Segoe UI", 11),
+                        padx=16, pady=8, relief="flat", wrap="word", state="disabled")
     panel = tk.Frame(root)
-    panel.pack(fill="both", expand=True, padx=12)
-    tk.Label(panel, text="Skytop", font=("Segoe UI", 17, "bold")).pack(anchor="w")
-    tk.Label(panel, text="Notepad assistant   •   Inspect a window   •   Calculator button",
-             fg="#425774").pack(anchor="w", pady=(0, 6))
+    panel.pack(fill="both", expand=True, padx=16)
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
     name = tk.StringVar()
     instruction = tk.StringVar()
     advisor = tk.StringVar()
-    for label, var in [("Endpoint", base), ("Vision model", name), ("Optional review model on same endpoint", advisor), ("Instruction", instruction)]:
-        tk.Label(panel, text=label).pack(anchor="w")
-        entry = ttk.Entry(panel, textvariable=var)
-        entry.pack(fill="x", pady=4)
+    row = tk.Frame(panel)
+    row.pack(fill="x", pady=(10, 4))
+    tk.Label(row, text="Connection", font=("Segoe UI", 10, "bold")).pack(side="left")
+    settings = tk.Frame(panel)
+    settings.pack(fill="x")
+    settings.columnconfigure(0, weight=1, uniform="config")
+    settings.columnconfigure(1, weight=1, uniform="config")
+    endpoint = ttk.Entry(settings, textvariable=base)
+    endpoint.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+    for col, (label, var) in enumerate([("Vision model", name), ("Review model (optional)", advisor)]):
+        pad = (0, 5) if not col else (5, 0)
+        tk.Label(settings, text=label).grid(row=1, column=col, sticky="w", padx=pad)
+        ttk.Entry(settings, textvariable=var).grid(row=2, column=col, sticky="ew", padx=pad)
+    line = tk.Frame(panel)
+    line.pack(fill="x", pady=(12, 4))
+    tk.Label(line, text="Instruction", font=("Segoe UI", 10, "bold")).pack(side="left")
+    tk.Label(line, text="Ctrl+Enter to ask" + ("    •    Ctrl+Alt+Space to open" if shortcuts[1] else ""),
+             fg="#496177", font=("Segoe UI", 9)).pack(side="right")
+    entry = ttk.Entry(panel, textvariable=instruction, font=("Segoe UI", 12))
+    entry.pack(fill="x")
     controls = tk.Frame(panel)
-    controls.pack(fill="x", pady=6)
+    controls.pack(fill="x", pady=(8, 5))
     audio = tk.Frame(panel)
     audio.pack(fill="x")
-    preview = tk.Label(panel)
+    preview = tk.Label(panel, borderwidth=0)
     preview.pack()
-    tk.Label(panel, text="Assistant response", fg="#425774").pack(anchor="w")
-    output = tk.Text(panel, wrap="word", state="disabled", padx=10, pady=8, relief="flat",
-                     background="#ffffff", foreground="#172437", height=5)
-    output.pack(fill="both", expand=True, pady=8)
+    tk.Label(panel, text="Assistant response", fg="#496177").pack(anchor="w", pady=(7, 3))
+    output = tk.Text(panel, wrap="word", state="disabled", padx=13, pady=9, relief="flat",
+                     background="#FFFFFF", foreground=ink, height=5, font=("Segoe UI", 11))
+    output.pack(fill="both", expand=True, pady=(0, 12))
+    watching = None
+    scene_count = 0
+    saved_size = expanded
     pending = None
     continuation = None
 
+    def render(widget, text, follow=False):
+        text = text.replace("\0", "").encode("utf-8", "replace").decode("utf-8")
+        previous = getattr(widget, "last_text", "")
+        if previous == text:
+            return
+        widget.config(state="normal")
+        if text.startswith(previous):
+            widget.insert("end", text[len(previous):])
+        else:
+            widget.delete("1.0", "end")
+            widget.insert("end", text)
+        widget.last_text = text
+        if follow:
+            widget.see("end-1c")
+        widget.config(state="disabled")
+
     def display(text):
-        output.config(state="normal")
-        output.delete("1.0", "end")
-        output.insert("end", text)
-        output.config(state="disabled")
+        render(output, text)
 
     def compact(active):
+        nonlocal saved_size, watching
         if active:
+            if panel.winfo_manager():
+                saved_size = f"{root.winfo_width()}x{root.winfo_height()}"
             panel.pack_forget()
-            root.geometry(f"{min(width, int(530*scale))}x{int(108*scale)}")
+            small = min(width, int(510*scale))
+            caption.configure(wraplength=small-42)
+            root.geometry(f"{small}x{int(116*scale)}")
         else:
-            panel.pack(fill="both", expand=True, padx=12)
-            root.geometry(expanded)
+            watching = None
+            progress.pack_forget()
+            live_text.pack_forget()
+            meter.configure(text="")
+            caption.configure(wraplength=width-44)
+            if not panel.winfo_manager():
+                panel.pack(fill="both", expand=True, padx=16)
+                root.geometry(saved_size)
         root.attributes("-topmost", active)
-        root.deiconify()
+        if root.state() == "iconic":
+            root.deiconify()
+
+    def track_watch(g):
+        if watching is None or session.generation != g:
+            return
+        left = max(0, 60 - (time.monotonic()-watching))
+        progress.configure(value=left)
+        meter.configure(text=f"{scene_count}/12   {left:.0f}s")
+        root.after(150, track_watch, g)
 
     def stop():
         nonlocal pending, continuation
@@ -334,10 +424,10 @@ def main():
             config = endpoint, selected, key, guide.instruction()
             with Transport() as transport:
                 if live:
-                    events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
+                    events.put(("watch_start", g, None))
 
                     def partial(text, first):
-                        events.put(("tick", g, f"AI • {first:.0f} ms to first text • " + text[:80]))
+                        events.put(("stream", g, text))
 
                     def describe(frame, cancelled):
                         return transport.query(config, frame, protocol, cancelled, partial)
@@ -447,10 +537,30 @@ def main():
             status.set("Edit permission expired. Ask again.")
 
     def poll():
-        nonlocal pending, continuation
+        nonlocal pending, continuation, watching, scene_count
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "summon":
+                if panel.winfo_manager() and not root.grab_current():
+                    root.deiconify()
+                    root.lift()
+                    entry.focus_force()
+                continue
+            if kind == "watch_start":
+                watching = time.monotonic()
+                scene_count = 0
+                status.set("Notepad  •  Read only")
+                render(live_text, "Waiting for the first description…")
+                progress.pack(fill="x")
+                live_text.pack(fill="both", expand=True)
+                root.geometry(f"{min(width, int(510*scale))}x{int(188*scale)}")
+                track_watch(g)
+                continue
+            if kind == "stream":
+                status.set("Notepad  •  Reading a change…")
+                render(live_text, data, follow=True)
                 continue
             if kind == "activity":
                 activity.set(data)
@@ -466,7 +576,7 @@ def main():
                 inspect_preview(g, data)
                 continue
             if kind in ("excerpt", "answer"):
-                display(data)
+                render(output, data, follow=True)
                 if kind == "answer":
                     status.set("Read-only answer. No edit available.")
                 continue
@@ -478,9 +588,10 @@ def main():
                 status.set(data)
                 continue
             if kind == "scene":
-                n, text = data
+                scene_count, text = data
                 display(text)
-                status.set(f"Watch {n}/12 • " + text[:90])
+                render(live_text, text, follow=True)
+                status.set("Notepad  •  Waiting for changes")
                 continue
             if kind == "stop":
                 stop()
@@ -508,28 +619,35 @@ def main():
                     status.set("Read-only answer")
             else:
                 status.set(data)
-        root.after(50, poll)
+        root.after(25 if activity.get() != "Idle" else 60, poll)
 
-    tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white",
-              relief="flat", padx=10, pady=7, takefocus=True).pack(side="left", padx=(0, 10))
-    tk.Label(bar, textvariable=activity, background="#183d53", foreground="white",
-             padx=8, pady=7).pack(side="left", padx=(0, 8))
-    tk.Label(bar, textvariable=status, wraplength=int(220*scale), anchor="w",
-             justify="left").pack(side="left", fill="x", expand=True)
+    tk.Button(header, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#A92C47", fg="white",
+              activebackground="#C23850", activeforeground="white", font=("Segoe UI", 9, "bold"),
+              relief="flat", padx=10, pady=6, takefocus=True).pack(side="right")
+    def toggle_settings():
+        if settings.winfo_manager():
+            settings.pack_forget()
+            toggle.config(text="Show settings")
+        else:
+            settings.pack(fill="x", after=row)
+            toggle.config(text="Hide settings")
+
+    toggle = ttk.Button(row, text="Hide settings", command=toggle_settings)
+    toggle.pack(side="right")
+    ttk.Button(row, text="Test model", command=check_provider).pack(side="right", padx=5)
+    ttk.Button(controls, text="Ask", command=ask, style="Primary.TButton").pack(side="left")
+    ttk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left", padx=5)
     ttk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
-    ttk.Button(controls, text="Test model", command=check_provider).pack(side="left")
-    ttk.Button(controls, width=6, text="Ask", command=ask).pack(side="left")
-    ttk.Button(controls, width=7, text="Watch", command=lambda: ask(True)).pack(side="left")
+    ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
-    ttk.Checkbutton(controls, text="Native Ollama", variable=native,
+    ttk.Checkbutton(row, text="Native Ollama", variable=native,
                    command=protocol_changed).pack(side="left")
     approve = ttk.Button(controls, width=12, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="right")
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
-    ttk.Button(audio, text="Calculator", command=calculator_button).pack(side="left")
     next_button = ttk.Button(audio, text="Verify & continue", state="disabled",
                              command=lambda: ask(previous=continuation))
     next_button.pack(side="right")

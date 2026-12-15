@@ -136,7 +136,7 @@ def describe(base, model, key, instruction, frame, native, cancelled, publish):
         now = clock.now()
         if first is None:
             first = ms(start, now)
-        if now - last >= .1 and not cancelled():
+        if now - last >= .04 and not cancelled():
             publish(text, first)
             last = now
 

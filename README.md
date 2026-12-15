@@ -24,7 +24,7 @@ Native control uses focused child HWNDs and bounded window messages, with no glo
 
 ## Read-only Watch and provider choice
 
-Watch checks the same focused Notepad window. It waits for a 220 ms quiet period after bursts of input, spaces requests at least 500 ms apart, and counts inference time toward that spacing. Idle sampling backs off to 800 ms. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
+Watch checks the same focused Notepad window. It waits for a 220 ms quiet period after bursts of input, spaces requests at least 500 ms apart, and counts inference time toward that spacing. Idle sampling backs off to 800 ms. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact panel streams updates with a time and request budget indicator. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
 
 Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Ask requires a vision model capable of the JSON plan format.
 
@@ -38,7 +38,7 @@ Click suggestions include a local 320 × 108 pixel crop with a ring around the r
 
 Run `python -m benchmarks.loopback` with Pillow. The fixture encodes a synthetic 1280 × 720 frame, sends it over local HTTP and validates a fixed click. It uses Freefall's [MIT clock](THIRD_PARTY.md). Linux Python 3.12.16 with Pillow 13.0.0 (different from the Windows pin), 50 samples each, produced median / p95 of 10.30 / 12.11 ms for compatible chat and 10.50 / 11.65 ms for native Ollama format. These measure encoding, transport and parsing only. No inference, desktop capture, audio or action timing is included.
 
-Watch requires streamed text via OpenAI-compatible SSE or native Ollama JSON lines. It shows provisional text at most ten times a second. The first-text timer starts just before the HTTP call and excludes capture and request encoding. Partial content is display-only. A truncated stream fails the turn. Ask retains a complete validated JSON plan and separate approval.
+Watch requires streamed text via OpenAI-compatible SSE or native Ollama JSON lines. It shows provisional text up to 25 times a second. The first-text timer starts just before the HTTP call and excludes capture and request encoding. Partial content is display-only. A truncated stream fails the turn. Ask retains a complete validated JSON plan and separate approval.
 
 Provider requests run in a separate spawned process reused within one Watch session. The parent polls at 40 ms intervals during response waits and imposes a 35-second request deadline. It closes the worker when a session ends, loses focus or is cancelled. This isolates blocking network calls, without sandboxing the child or undoing data already sent. Startup, local pipe writes and native capture may delay cancellation. The interval is not a guaranteed stop time.
 
@@ -107,3 +107,7 @@ The installer verifies the included SHA256SUMS before installing from a preview.
 After permission, Skytop waits up to eight seconds for the selected app. The first eligible target must be stable with no new Windows input for 300 ms. The check runs every 40 ms. A change of target or user input resets the settling timer. Approval and guided continuation are bound to the original editor. Ctrl+Alt+Esc cancels while focus is elsewhere. The short settling interval is separate from capture, speech and provider latency.
 
 Watch compares complete RGB frames before encoding. Unchanged pixels reuse a single in-memory PNG for the session. Edits always use fresh capture and validation. Run `python -m benchmarks.watch_cache` to compare median processing time on 30 pairs of synthetic 1080p frames. This measures only local PNG preparation.
+
+### Floating controls
+
+When available, Ctrl+Alt+Space brings Skytop forward and focuses Instruction. It never opens the microphone, captures the screen or submits a request. This shortcut is inactive during compact sessions and modal prompts. Ctrl+Alt+Esc remains the separate emergency stop. Hide settings gives the response more room. Watch streams provisional text into the floating view, with a separate trusted activity header, time remaining and completed request count. Stop restores the previous panel size.
