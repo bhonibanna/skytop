@@ -212,7 +212,7 @@ def main():
 
     root.bind("<Unmap>", stop_if_hidden)
 
-    def launch(g, job, probe=desktop.identify, expected=None, *, tall=False, point=None):
+    def launch(g, job, probe=desktop.identify, expected=None, *, tall=False, point=None, prewarm=False):
         compact(True, tall=tall, avoid=getattr(expected, "bounds", None), point=point)
         if tall:
             render(live_text, "Select the Notepad editor you want to share.")
@@ -221,22 +221,26 @@ def main():
         status.set("Focus Notepad and pause briefly.")
         def worker():
             try:
-                try:
-                    focused = desktop.await_focus(probe, lambda: session.generation != g, expected)
-                except TimeoutError:
-                    events.put(("done", g, "No matching window settled within 8 seconds. Try again."))
-                    return
-                if session.generation == g:
-                    import pythoncom
-                    pythoncom.CoInitialize()
+                with (Transport() if prewarm else nullcontext()) as transport:
                     try:
-                        if probe() != focused or session.generation != g:
-                            raise InterruptedError()
-                        job(focused)
-                    finally:
-                        from .accessibility import clear_client
-                        clear_client()
-                        pythoncom.CoUninitialize()
+                        focused = desktop.await_focus(probe, lambda: session.generation != g, expected)
+                    except TimeoutError:
+                        events.put(("done", g, "No matching window settled within 8 seconds. Try again."))
+                        return
+                    if session.generation == g:
+                        import pythoncom
+                        pythoncom.CoInitialize()
+                        try:
+                            if probe() != focused or session.generation != g:
+                                raise InterruptedError()
+                            if prewarm:
+                                job(focused, transport)
+                            else:
+                                job(focused)
+                        finally:
+                            from .accessibility import clear_client
+                            clear_client()
+                            pythoncom.CoUninitialize()
             except Exception as exc:
                 events.put(("done", g, "Stopped. Check focus, editor and connection. " + type(exc).__name__))
         threading.Thread(target=worker, daemon=True).start()
@@ -429,7 +433,7 @@ def main():
         if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} The first stable Notepad editor you focus within 8 seconds will be shared. Use disposable data.", default="no"):
             return
 
-        def observe(target):
+        def observe(target, transport):
             events.put(("activity", g, ("Watch + audio" if spoken else "Watch on") if live else "Sharing"))
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
@@ -441,58 +445,57 @@ def main():
                 events.put(("done", g, "Window changed or limit reached. Start again."))
                 return
             config = endpoint, selected, key, guide.instruction()
-            with Transport() as transport:
-                if live:
-                    events.put(("watch_start", g, None))
+            if live:
+                events.put(("watch_start", g, None))
 
-                    def partial(text, first):
-                        events.put(("stream", g, text))
+                def partial(text, first):
+                    events.put(("stream", g, text))
 
-                    def describe(frame, cancelled):
-                        return transport.query(config, frame, protocol, cancelled, partial)
+                def describe(frame, cancelled):
+                    return transport.query(config, frame, protocol, cancelled, partial)
 
-                    def stopped():
-                        return g != session.generation
+                def stopped():
+                    return g != session.generation
 
-                    def speech_failed():
-                        events.put(("speech_failure", g, None))
+                def speech_failed():
+                    events.put(("speech_failure", g, None))
 
-                    cache = watch.FrameCache()
-                    with (voice.Narrator(stopped, speech_failed) if spoken else nullcontext()) as reader:
-                        def publish(n, text):
-                            events.put(("scene", g, (n, text)))
-                            if reader and not stopped():
-                                reader.submit(text)
-                        count = watch.monitor(lambda: desktop.capture(target, cache=cache),
-                                              describe, publish, valid, activity=desktop.last_input,
-                                              stopped=stopped)
-                    events.put(("done", g, f"Watch ended after {count} requests."))
+                cache = watch.FrameCache()
+                with (voice.Narrator(stopped, speech_failed) if spoken else nullcontext()) as reader:
+                    def publish(n, text):
+                        events.put(("scene", g, (n, text)))
+                        if reader and not stopped():
+                            reader.submit(text)
+                    count = watch.monitor(lambda: desktop.capture(target, cache=cache),
+                                          describe, publish, valid, activity=desktop.last_input,
+                                          stopped=stopped)
+                events.put(("done", g, f"Watch ended after {count} requests."))
+            else:
+                ctx = desktop.capture(target)
+                if streaming:
+                    def draft(text, _):
+                        events.put(("draft", g, text))
+                    reply, action = transport.query(config, ctx, protocol, lambda: not valid(),
+                                                    draft, plan=True)
                 else:
-                    ctx = desktop.capture(target)
-                    if streaming:
-                        def draft(text, _):
-                            events.put(("draft", g, text))
-                        reply, action = transport.query(config, ctx, protocol, lambda: not valid(),
-                                                        draft, plan=True)
-                    else:
-                        reply, action = transport.query(config, ctx, protocol, lambda: not valid())
-                    if action and not guide.permits(action):
-                        events.put(("done", g, "Repeated edit blocked. Verify the document manually."))
+                    reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                if action and not guide.permits(action):
+                    events.put(("done", g, "Repeated edit blocked. Verify the document manually."))
+                    return
+                if action and action.kind == "type" and ctx.insertion is None:
+                    events.put(("done", g, "Clear the selection, place the caret and ask again."))
+                    return
+                if action and reviewer:
+                    events.put(("tick", g, "Checking proposed edit with review model…"))
+                    allowed = transport.query((endpoint, reviewer, key, prompt), None,
+                                              protocol, lambda: not valid(),
+                                              proposal=action, timeout=10)
+                    if allowed is not True:
+                        events.put(("done", g, "Review model declined. No edit available."))
                         return
-                    if action and action.kind == "type" and ctx.insertion is None:
-                        events.put(("done", g, "Clear the selection, place the caret and ask again."))
-                        return
-                    if action and reviewer:
-                        events.put(("tick", g, "Checking proposed edit with review model…"))
-                        allowed = transport.query((endpoint, reviewer, key, prompt), None,
-                                                  protocol, lambda: not valid(),
-                                                  proposal=action, timeout=10)
-                        if allowed is not True:
-                            events.put(("done", g, "Review model declined. No edit available."))
-                            return
-                    events.put(("plan", g, (reply, action, ctx, guide)))
+                events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
-        launch(g, observe, expected=previous.target if previous else None, tall=live or streaming)
+        launch(g, observe, expected=previous.target if previous else None, tall=live or streaming, prewarm=True)
 
     def run_action():
         nonlocal pending
