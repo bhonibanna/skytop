@@ -81,3 +81,7 @@ This path always uses WGC. A packaged application hosted in a separate process, 
 Editor actions also check the Windows last-input timestamp during execution. Even keyboard activity or a mouse that moves back to its original position can invalidate the action. Skytop never reads keystrokes from that timestamp. Typing binds the reviewed insertion offset to the frame, and a failed mouse-down still attempts to release on the same control.
 
 Keyboard navigation uses Tab through the controls, Ctrl+Enter in Instruction to open the Ask consent prompt, Escape in the main window to stop, and Ctrl+Alt+Esc as the global stop shortcut. Windows CI launches the Tk main loop, checks the initial approval state, invokes Stop and closes the app without requesting a real screenshot or microphone.
+
+## Guided follow-up edits
+
+After a visible editor change, verify the result yourself. **Verify & continue** asks you to confirm the previous result and authorize one fresh frame for the same goal. The planner receives only the original instruction, completed edit kinds and current image. Every new edit still needs individual approval. Repeated actions, target or configuration changes, missing visible change or five edits end the sequence. Stop clears the continuation. A pixel difference cannot establish whether a task was completed.

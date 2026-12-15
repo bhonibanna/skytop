@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
+from .guide import Guide
 from .transport import Transport
 from . import desktop, model, watch, voice, diagnostics, inspect_window
 
@@ -75,6 +76,7 @@ def main():
                      background="#ffffff", foreground="#172437", height=5)
     output.pack(fill="both", expand=True, pady=8)
     pending = None
+    continuation = None
 
     def display(text):
         output.config(state="normal")
@@ -93,8 +95,10 @@ def main():
         root.deiconify()
 
     def stop():
-        nonlocal pending
+        nonlocal pending, continuation
         session.stop()
+        continuation = None
+        next_button.config(state="disabled")
         pending = None
         preview.configure(image="")
         preview.image = None
@@ -229,7 +233,7 @@ def main():
             events.put(("done", g, report))
         threading.Thread(target=worker, daemon=True).start()
 
-    def ask(live=False):
+    def ask(live=False, previous=None):
         stop()
         g = session.generation
         endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
@@ -242,13 +246,19 @@ def main():
             return
         protocol = native.get()
         reviewer = "" if live else advisor.get().strip()
+        settings = (endpoint, selected, prompt, protocol, reviewer)
+        if previous and previous.settings != settings:
+            status.set("Settings changed. Start a fresh request.")
+            return
         if reviewer and reviewer == selected:
             status.set("Choose a distinct review model or clear it.")
             return
         review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
                          if reviewer else "")
         scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
-        if not messagebox.askyesno("Share Notepad", f"Send {scope} and instruction to {endpoint} using {selected}?{review_notice} Include only disposable data.", default="no"):
+        verification = ("Have you verified that the last edit was correct? Continue with the "
+                        "same goal and completed edit kinds. " if previous else "")
+        if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} Include only disposable data.", default="no"):
             return
 
         def observe():
@@ -258,7 +268,11 @@ def main():
             def valid():
                 return session.generation == g and desktop.identify() == target
 
-            config = endpoint, selected, key, prompt
+            guide = previous or Guide(target, settings)
+            if not guide.matches(target, settings):
+                events.put(("done", g, "Window changed or limit reached. Start again."))
+                return
+            config = endpoint, selected, key, guide.instruction()
             with Transport() as transport:
                 if live:
                     events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
@@ -275,6 +289,9 @@ def main():
                 else:
                     ctx = desktop.capture(target)
                     reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                    if action and not guide.permits(action):
+                        events.put(("done", g, "Repeated edit blocked. Verify the document manually."))
+                        return
                     if action and action.kind == "type" and ctx.insertion is None:
                         events.put(("done", g, "Clear the selection, place the caret and ask again."))
                         return
@@ -286,7 +303,7 @@ def main():
                         if allowed is not True:
                             events.put(("done", g, "Review model declined. No edit available."))
                             return
-                    events.put(("plan", g, (reply, action, ctx)))
+                    events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
         launch(g, observe)
 
@@ -295,7 +312,7 @@ def main():
         g = session.generation
         if pending is None:
             return
-        action, ctx = pending
+        action, ctx, guide = pending
         detail = (f"Insert exactly {len(action.text)} characters at editor offset {ctx.insertion}:\n{action.text!r}"
                   if action.kind == "type" else
                   f"Click editor pixel ({action.x}, {action.y}) shown in the preview.")
@@ -312,7 +329,7 @@ def main():
         approve.config(state="disabled")
         def act():
             changed = desktop.execute(action, ctx, lambda: session.generation != g)
-            events.put(("done", g, "Pixels changed. Verify manually." if changed else "No visible change. Check manually."))
+            events.put(("acted", g, (changed, guide.advance(action, changed))))
         launch(g, act)
 
     def show_point(ctx, action):
@@ -361,7 +378,7 @@ def main():
             status.set("Edit permission expired. Ask again.")
 
     def poll():
-        nonlocal pending
+        nonlocal pending, continuation
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
@@ -391,13 +408,20 @@ def main():
                 stop()
                 continue
             compact(False)
-            if kind == "plan":
-                reply, action, ctx = data
+            if kind == "acted":
+                changed, continuation = data
+                if continuation:
+                    next_button.config(state="normal")
+                    status.set("Verify the edit. Continue only if another step is needed.")
+                else:
+                    status.set("Step limit reached." if changed else "No change detected. Check manually.")
+            elif kind == "plan":
+                reply, action, ctx, guide = data
                 display(reply)
                 if action and session.propose(g, action, ctx):
                     if action.kind == "click":
                         show_point(ctx, action)
-                    pending = action, ctx
+                    pending = action, ctx, guide
                     root.after(30000, expire, g, pending)
                     approve.config(state="normal")
                     status.set("Review one proposed edit within 30 seconds.")
@@ -423,7 +447,9 @@ def main():
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
-    tk.Label(audio, text="Voice clears pending edits").pack(side="left")
+    next_button = ttk.Button(audio, text="Verify & continue", state="disabled",
+                             command=lambda: ask(previous=continuation))
+    next_button.pack(side="right")
     root.bind("<Escape>", lambda _: stop())
     entry.bind("<Control-Return>", lambda _: ask() if panel.winfo_manager() else None)
     entry.focus_set()
