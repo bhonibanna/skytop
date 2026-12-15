@@ -242,3 +242,38 @@ def await_focus(probe, cancelled, expected=None, *, clock=time.monotonic, sleep=
                 return target
         sleep(.04)
     raise TimeoutError("No stable target")
+
+
+def dock_corner(work, size, pointer, avoid=None, gap=14):
+    """Choose a visible corner, favoring the user's workspace and pointer."""
+    left, top, right, bottom = work
+    width, height = size
+    x, y = pointer
+    if width <= 0 or height <= 0 or width > right-left or height > bottom-top:
+        return None
+    dx = min(gap, (right-left-width)//2)
+    dy = min(gap, (bottom-top-height)//2)
+
+    def score(point):
+        a, b = point
+        overlap = 0
+        if avoid:
+            l, t, r, d = avoid
+            overlap = max(0, min(r, a+width)-max(l, a))*max(0, min(d, b+height)-max(t, b))
+        near = a-24 <= x <= a+width+24 and b-24 <= y <= b+height+24
+        return near, overlap
+
+    return min(((a, b) for a in (right-width-dx, left+dx)
+                for b in (bottom-height-dy, top+dy)), key=score)
+
+
+def position_dock(widget, avoid=None, pointer=None):
+    import win32api
+    import win32gui
+    hwnd = win32gui.GetAncestor(widget.winfo_id(), 2)
+    l, t, r, b = win32gui.GetWindowRect(hwnd)
+    work = win32api.GetMonitorInfo(win32api.MonitorFromWindow(hwnd, 2))["Work"]
+    pos = dock_corner(work, (r-l, b-t), pointer or win32gui.GetCursorPos(), avoid)
+    if pos is not None:
+        # Do not steal target focus or reorder other applications.
+        win32gui.SetWindowPos(hwnd, 0, *pos, 0, 0, 0x01 | 0x04 | 0x10)

@@ -46,6 +46,7 @@ def main():
     height = min(int(700*scale), root.winfo_screenheight()-80)
     expanded = f"{width}x{height}"
     root.geometry(expanded)
+    root.minsize(min(width, int(470*scale)), int(110*scale))
     session = Session()
     events = queue.Queue()
     ready = queue.Queue()
@@ -156,15 +157,21 @@ def main():
     def display(text):
         render(output, text)
 
-    def compact(active):
+    def compact(active, *, tall=False, avoid=None, point=None):
         nonlocal saved_size, watching
         if active:
             if panel.winfo_manager():
-                saved_size = f"{root.winfo_width()}x{root.winfo_height()}"
+                saved_size = root.geometry()
             panel.pack_forget()
             small = min(width, int(510*scale))
             caption.configure(wraplength=small-42)
-            root.geometry(f"{small}x{int(116*scale)}")
+            root.geometry(f"{small}x{int((188 if tall else 116)*scale)}")
+            root.update_idletasks()
+            try:
+                desktop.position_dock(root, avoid, point)
+            except Exception:
+                # An unavailable monitor must never take down the Stop control.
+                root.geometry(saved_size)
         else:
             watching = None
             progress.pack_forget()
@@ -205,8 +212,11 @@ def main():
 
     root.bind("<Unmap>", stop_if_hidden)
 
-    def launch(g, job, probe=desktop.identify, expected=None):
-        compact(True)
+    def launch(g, job, probe=desktop.identify, expected=None, *, tall=False, point=None):
+        compact(True, tall=tall, avoid=getattr(expected, "bounds", None), point=point)
+        if tall:
+            render(live_text, "Select the Notepad editor you want to share.")
+            live_text.pack(fill="both", expand=True)
         activity.set("Waiting")
         status.set("Focus Notepad and pause briefly.")
         def worker():
@@ -482,7 +492,7 @@ def main():
                             return
                     events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
-        launch(g, observe, expected=previous.target if previous else None)
+        launch(g, observe, expected=previous.target if previous else None, tall=live or streaming)
 
     def run_action():
         nonlocal pending
@@ -514,7 +524,10 @@ def main():
             events.put(("activity", g, "Editing"))
             changed = desktop.execute(action, ctx, lambda: session.generation != g)
             events.put(("acted", g, (changed, guide.advance(action, changed))))
-        launch(g, act, expected=ctx.target)
+        point = None
+        if action.kind == "click":
+            point = (ctx.target.bounds[0]+action.x, ctx.target.bounds[1]+action.y)
+        launch(g, act, expected=ctx.target, point=point)
 
     def show_point(ctx, action):
         import io
@@ -569,7 +582,7 @@ def main():
             if g != session.generation:
                 continue
             if kind == "summon":
-                if panel.winfo_manager() and not root.grab_current():
+                if panel.winfo_manager() and not root.tk.call("grab", "current", root._w):
                     root.deiconify()
                     root.lift()
                     entry.focus_force()
@@ -581,7 +594,6 @@ def main():
                 render(live_text, "Waiting for the first description…")
                 progress.pack(fill="x")
                 live_text.pack(fill="both", expand=True)
-                root.geometry(f"{min(width, int(510*scale))}x{int(188*scale)}")
                 track_watch(g)
                 continue
             if kind == "speech_failure":
@@ -592,7 +604,6 @@ def main():
                 status.set("Draft answer  •  Awaiting validation")
                 if not live_text.winfo_manager():
                     live_text.pack(fill="both", expand=True)
-                    root.geometry(f"{min(width, int(510*scale))}x{int(188*scale)}")
                 render(live_text, data, follow=True)
                 continue
             if kind == "stream":
@@ -601,6 +612,9 @@ def main():
                 continue
             if kind == "activity":
                 activity.set(data)
+                if data == "Sharing" and live_text.winfo_manager():
+                    status.set("Notepad  •  One image")
+                    render(live_text, "Waiting for the model…")
                 continue
             if kind not in ("tick", "scene", "excerpt"):
                 activity.set("Idle")
@@ -660,7 +674,7 @@ def main():
 
     tk.Button(header, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#A92C47", fg="white",
               activebackground="#C23850", activeforeground="white", font=("Segoe UI", 9, "bold"),
-              relief="flat", padx=10, pady=6, takefocus=True).pack(side="right")
+              relief="flat", padx=10, pady=6, takefocus=True).pack(side="right", before=mark)
     def toggle_settings():
         if settings.winfo_manager():
             settings.pack_forget()

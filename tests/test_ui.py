@@ -83,6 +83,7 @@ def window():
         entries[1].insert(0, "fixture")
         entries[-1].insert(0, "read")
         buttons = {w.cget("text"): w for w in walk(root) if "command" in w.keys() and "text" in w.keys()}
+        before = root.winfo_width(), root.winfo_height()
         buttons["Watch"].invoke()
         def verify():
             if not started.is_set():
@@ -93,11 +94,18 @@ def window():
                     texts = [w for w in walk(root) if w.winfo_class() == "Text" and w.winfo_ismapped()]
                     assert len(texts) == 1 and texts[0].get("1.0","end-1c") == "Fresh answer"
                     assert not buttons["Ask"].winfo_ismapped()
+                    assert root.winfo_height() < before[1]
+                    import win32gui, win32api
+                    hwnd = win32gui.GetAncestor(root.winfo_id(), 2)
+                    x, y, right, bottom = win32gui.GetWindowRect(hwnd)
+                    l, t, r, b = win32api.GetMonitorInfo(win32api.MonitorFromWindow(hwnd, 2))["Work"]
+                    assert l <= x < right <= r and t <= y < bottom <= b
                     stop = buttons["STOP  Ctrl+Alt+Esc"]
                     assert stop.winfo_ismapped() and stop.winfo_x()+stop.winfo_width() <= root.winfo_width()
                     stop.invoke()
                     root.update_idletasks()
                     assert buttons["Ask"].winfo_ismapped()
+                    assert (root.winfo_width(), root.winfo_height()) == before
                     assert buttons["Review edit"].instate(["disabled"])
                     completed.append(True)
                 finally:
