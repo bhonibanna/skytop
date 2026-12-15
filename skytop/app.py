@@ -1,5 +1,6 @@
 """Windows assistant. Tk owns presentation. Workers never touch widgets."""
 import ctypes
+from contextlib import nullcontext
 from ctypes import wintypes
 import os
 import queue
@@ -231,6 +232,7 @@ def main():
         threading.Thread(target=worker, daemon=True).start()
 
     native = tk.BooleanVar()
+    narrate = tk.BooleanVar()
 
     def calculator_button():
         stop()
@@ -394,6 +396,7 @@ def main():
             status.set(str(exc))
             return
         protocol = native.get()
+        spoken = live and narrate.get()
         reviewer = "" if live else advisor.get().strip()
         settings = (endpoint, selected, prompt, protocol, reviewer)
         if previous and previous.settings != settings:
@@ -405,13 +408,15 @@ def main():
         review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
                          if reviewer else "")
         scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
+        if spoken:
+            review_notice += " Completed Watch responses will play aloud. No microphone."
         verification = ("Have you verified that the last edit was correct? Continue with the "
                         "same goal and completed edit kinds. " if previous else "")
         if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} The first stable Notepad editor you focus within 8 seconds will be shared. Use disposable data.", default="no"):
             return
 
         def observe(target):
-            events.put(("activity", g, "Watch on" if live else "Sharing"))
+            events.put(("activity", g, ("Watch + audio" if spoken else "Watch on") if live else "Sharing"))
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
             def valid():
@@ -432,10 +437,21 @@ def main():
                     def describe(frame, cancelled):
                         return transport.query(config, frame, protocol, cancelled, partial)
 
+                    def stopped():
+                        return g != session.generation
+
+                    def speech_failed():
+                        events.put(("speech_failure", g, None))
+
                     cache = watch.FrameCache()
-                    count = watch.monitor(lambda: desktop.capture(target, cache=cache), describe,
-                                          lambda n, text: events.put(("scene", g, (n, text))), valid,
-                                          activity=desktop.last_input, stopped=lambda: g != session.generation)
+                    with (voice.Narrator(stopped, speech_failed) if spoken else nullcontext()) as reader:
+                        def publish(n, text):
+                            events.put(("scene", g, (n, text)))
+                            if reader and not stopped():
+                                reader.submit(text)
+                        count = watch.monitor(lambda: desktop.capture(target, cache=cache),
+                                              describe, publish, valid, activity=desktop.last_input,
+                                              stopped=stopped)
                     events.put(("done", g, f"Watch ended after {count} requests."))
                 else:
                     ctx = desktop.capture(target)
@@ -558,6 +574,10 @@ def main():
                 root.geometry(f"{min(width, int(510*scale))}x{int(188*scale)}")
                 track_watch(g)
                 continue
+            if kind == "speech_failure":
+                activity.set("Watch • muted")
+                status.set("Windows speech unavailable. Watch is still active.")
+                continue
             if kind == "stream":
                 status.set("Notepad  •  Reading a change…")
                 render(live_text, data, follow=True)
@@ -648,6 +668,7 @@ def main():
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
+    ttk.Checkbutton(audio, text="Speak Watch", variable=narrate).pack(side="left", padx=6)
     next_button = ttk.Button(audio, text="Verify & continue", state="disabled",
                              command=lambda: ask(previous=continuation))
     next_button.pack(side="right")

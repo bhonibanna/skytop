@@ -102,3 +102,54 @@ def _run(com, pump, text, cancelled, interruptible, partial):
             grammar.DictationSetState(0)
     finally:
         listener.close()
+
+
+class Narrator:
+    """Keep at most one pending complete answer. No microphone or input authority."""
+
+    def __init__(self, cancelled, failed, speak=turn):
+        self.cancelled = cancelled
+        self.failed = failed
+        self.speak = speak
+        self.condition = threading.Condition()
+        self.latest = None
+        self.previous = ""
+        self.version = 0
+        self.closed = False
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def submit(self, text):
+        normalized = " ".join(text.split())
+        with self.condition:
+            if self.closed or not normalized or normalized == self.previous:
+                return
+            self.version += 1
+            self.previous = normalized
+            self.latest = normalized
+            self.condition.notify()
+
+    def run(self):
+        while True:
+            with self.condition:
+                self.condition.wait_for(lambda: self.closed or self.latest is not None)
+                if self.closed or self.cancelled():
+                    return
+                version = self.version
+                text, self.latest = self.latest, None
+            try:
+                self.speak(text, lambda: self.closed or self.cancelled() or version != self.version)
+            except Exception:
+                if not self.closed and not self.cancelled():
+                    self.failed()
+                return
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        with self.condition:
+            self.closed = True
+            self.latest = None
+            self.condition.notify()
+        self.thread.join(.15)

@@ -111,3 +111,7 @@ Watch compares complete RGB frames before encoding. Unchanged pixels reuse a sin
 ### Floating controls
 
 When available, Ctrl+Alt+Space brings Skytop forward and focuses Instruction. It never opens the microphone, captures the screen or submits a request. This shortcut is inactive during compact sessions and modal prompts. Ctrl+Alt+Esc remains the separate emergency stop. Hide settings gives the response more room. Watch streams provisional text into the floating view, with a separate trusted activity header, time remaining and completed request count. Stop restores the previous panel size.
+
+### Spoken Watch
+
+Enable **Speak Watch** before confirming Watch to hear completed descriptions through Windows speech. The setting starts off. It never enables the microphone. Repeated answers are skipped, and a newer completed answer can interrupt an older one. Stop or the end of the sharing session cuts playback, including any unfinished final sentence. Use headphones for private information.

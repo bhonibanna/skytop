@@ -53,3 +53,42 @@ class SpeechTests(TestCase):
         with self.assertRaises(RuntimeError):
             playback(speaker, "read", lambda: False, Mock(side_effect=RuntimeError))
         speaker.Speak.assert_called_with("", 19)
+
+
+class NarrationTests(TestCase):
+    def test_interrupt_and_drop_superseded(self):
+        from skytop.voice import Narrator
+        from threading import Event
+        started, proceed, finished = Event(), Event(), Event()
+        outputs = []
+        interrupted = []
+        failed = Mock()
+
+        def speak(text, cancelled):
+            outputs.append(text)
+            if text == "first":
+                started.set()
+                proceed.wait(2)
+                interrupted.append(cancelled())
+            else:
+                finished.set()
+
+        with Narrator(lambda: False, failed, speak) as narrator:
+            narrator.submit("first")
+            self.assertTrue(started.wait(2))
+            narrator.submit(" first  ")
+            self.assertEqual(narrator.version, 1)
+            narrator.submit("obsolete")
+            narrator.submit("latest")
+            proceed.set()
+            self.assertTrue(finished.wait(2))
+        self.assertEqual(outputs, ["first", "latest"])
+        self.assertEqual(interrupted, [True])
+        failed.assert_not_called()
+
+    def test_cancelled_generation_is_silent(self):
+        from skytop.voice import Narrator
+        speak = Mock()
+        with Narrator(lambda: True, Mock(), speak) as narrator:
+            narrator.submit("private text")
+        speak.assert_not_called()
