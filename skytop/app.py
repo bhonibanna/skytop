@@ -10,7 +10,7 @@ from tkinter import messagebox
 
 from .core import Session
 from .transport import Transport
-from . import desktop, model, watch, voice
+from . import desktop, model, watch, voice, diagnostics
 
 
 def emergency(session, events, ready):
@@ -115,6 +115,33 @@ def main():
 
     native = tk.BooleanVar()
 
+    def check_provider():
+        stop()
+        g = session.generation
+        endpoint, selected = base.get().strip(), name.get().strip()
+        protocol = native.get()
+        try:
+            model.endpoint_url(endpoint)
+        except ValueError:
+            status.set("Enter a valid endpoint.")
+            return
+        if not selected:
+            status.set("Enter a vision model.")
+            return
+        if not messagebox.askyesno("Test provider", f"Send two synthetic color-card requests to "
+                                   f"{endpoint} using {selected}? Usage charges may apply. "
+                                   "No screen capture or microphone.", default="no"):
+            return
+        status.set("Testing provider with a synthetic image…")
+        def worker():
+            try:
+                key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
+                report = diagnostics.check(endpoint, selected, key, protocol, lambda: session.generation != g)
+            except Exception as exc:
+                report = "Provider check failed. " + type(exc).__name__
+            events.put(("done", g, report))
+        threading.Thread(target=worker, daemon=True).start()
+
     def ask(live=False):
         stop()
         g = session.generation
@@ -179,7 +206,10 @@ def main():
         if pending is None:
             return
         action, ctx = pending
-        if not messagebox.askyesno("Confirm one Notepad edit", f"Window {ctx.target.hwnd}\n{action!r}\nPlace the caret without selecting text. Allow once?", default="no"):
+        detail = (f"Insert exactly {len(action.text)} characters at the caret:\n{action.text!r}"
+                  if action.kind == "type" else
+                  f"Click editor pixel ({action.x}, {action.y}) shown in the preview.")
+        if not messagebox.askyesno("Confirm one Notepad edit", f"Notepad window {ctx.target.hwnd}\n{detail}\nPlace the caret without selecting text. Allow once?", default="no"):
             stop()
             return
         if not session.consume(g):
@@ -280,6 +310,7 @@ def main():
 
     tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white").pack(side="left")
     tk.Label(bar, textvariable=status, wraplength=290).pack(side="left")
+    tk.Button(controls, text="Test model", command=check_provider).pack(side="left")
     tk.Button(controls, text="Ask", command=ask).pack(side="left")
     tk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left")
     def protocol_changed():

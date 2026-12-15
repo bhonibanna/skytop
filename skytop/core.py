@@ -12,7 +12,11 @@ class Action:
     text: str = ""
 
 def parse_plan(raw, width, height):
-    obj = json.loads(raw)
+    def unique(items):
+        if len(dict(items)) != len(items):
+            raise ValueError("Duplicate key")
+        return dict(items)
+    obj = json.loads(raw, object_pairs_hook=unique)
     if not isinstance(obj, dict) or set(obj) != {"reply", "action"}:
         raise ValueError("Invalid plan envelope")
     reply = obj["reply"]

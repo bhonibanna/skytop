@@ -20,7 +20,7 @@ Open a blank disposable Notepad document. Ask, consent and focus its editor with
 
 Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing requires an empty selection. Skytop checks caret movement after each character and refuses ambiguous offsets at or above 65,535. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
 
-Native control uses focused child HWNDs and bounded window messages, with no global mouse or keyboard fallback. Unsupported Notepad versions, different focus, geometry, DPI or pixels can prevent edits. A blinking caret can cause a conservative rejection. UI Automation tree inspection remains pending.
+Native control uses focused child HWNDs and bounded window messages, with no global mouse or keyboard fallback. Unsupported Notepad versions, different focus, geometry, DPI or pixels can prevent edits. A blinking caret can cause a conservative rejection. The accessibility check follows the focused path only.
 
 ## Read-only Watch and provider choice
 
@@ -67,3 +67,7 @@ Use a fresh folder for every build. The script refuses existing destinations and
 ## Optional second model
 
 Enter a different model ID in the review field. Ask sends a second request only when the planner proposes an action. The same endpoint receives the instruction and proposed edit as text, without an additional image. An exact allow_review verdict permits the ordinary human confirmation dialog. Denial, timeout, malformed responses or provider failure block the edit. Watch bypasses both action planning and advisory review. This can add latency and cost. It is not an independent security boundary, and model aliases can refer to identical weights.
+
+## Test model before sharing
+
+Use **Test model** with a selected endpoint and vision model. After confirmation it sends a randomly generated two-color image with fixed prompts, first through structured Ask and then streaming Watch. No desktop capture, edit permissions, user instruction or microphone is involved. A failed test can mean a model formatted its response differently. A pass is a compatibility check for this sample only. Provider charges can apply.
