@@ -442,8 +442,8 @@ def main():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(controls, text="Native Ollama", variable=native,
                    command=protocol_changed).pack(side="left")
-    approve = ttk.Button(controls, text="Review edit", command=run_action, state="disabled")
-    approve.pack(side="left")
+    approve = ttk.Button(controls, width=12, text="Review edit", command=run_action, state="disabled")
+    approve.pack(side="right")
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")

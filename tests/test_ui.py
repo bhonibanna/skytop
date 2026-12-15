@@ -29,13 +29,21 @@ def window():
             assert controls["Review edit"].instate(["disabled"])
             assert controls["Test model"].winfo_ismapped()
             assert controls["Inspect"].winfo_ismapped()
+            assert controls["Review edit"].winfo_ismapped()
+            assert controls["Verify & continue"].instate(["disabled"])
+            assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
             controls["STOP  Ctrl+Alt+Esc"].invoke()
             root.update_idletasks()
             assert controls["Review edit"].instate(["disabled"])
             completed.append(True)
         finally:
             root.tk.call(root.protocol("WM_DELETE_WINDOW"))
-    root.after(250, verify)
+    scheduled = []
+    def mapped(event):
+        if event.widget is root and not scheduled:
+            scheduled.append(True)
+            root.after_idle(lambda: root.after(50, verify))
+    root.bind("<Map>", mapped, add="+")
     return root
 
 with patch.object(app.tk, "Tk", window), patch.object(app.messagebox, "showerror") as error:
