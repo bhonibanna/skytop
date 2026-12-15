@@ -20,3 +20,12 @@ class Inventory(unittest.TestCase):
         (folder / "dup.whl").write_bytes(wheel.read_bytes())
         with self.assertRaises(ValueError):
             inspect_wheels(folder)
+
+    def test_windows_lock_matches_development_versions(self):
+        root = Path(__file__).resolve().parents[1]
+        required = {line.split(";")[0].lower() for line in
+                    (root / "requirements.txt").read_text().splitlines() if line}
+        pins = (root / "windows.lock").read_text().splitlines()
+        self.assertEqual({line.split()[0] for line in pins}, required)
+        for line in pins:
+            self.assertRegex(line, r"^[a-z0-9.-]+==[0-9.]+ --hash=sha256:[0-9a-f]{64}$")

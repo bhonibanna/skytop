@@ -8,7 +8,7 @@ Use Python 3.12 x64 with Tk and an ordinary user account.
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r windows.lock
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe -m skytop.app
@@ -51,3 +51,15 @@ UI Automation checks the focused control and up to 24 nodes including the editor
 Build with `native\build.cmd` on Windows x64 with Visual Studio 2022 C++ desktop tools and a recent Windows SDK. Set `$env:SKYTOP_CAPTURE="wgc"` before launching. Requires a D3D11 GPU and cursor exclusion support. WGC acquires the Notepad top-level window locally, then copies only the editor rectangle into CPU memory. Geometry disagreement or unsupported capture stops the request. No display-wide fallback. Remove the variable to return to the default Pillow path.
 
 The bridge currently opens a new session per sample. CI builds and loads the DLL and tests rejection of invalid inputs. Real GPU capture, crop accuracy, border behavior and performance require interactive validation. Keep the Windows sharing border visible.
+
+## Isolated Windows test installation
+
+Use a trusted checkout with CPython 3.12 x64 and Tcl/Tk. Build native capture first if required. In PowerShell, with python pointing to that interpreter, run the following commands.
+
+```powershell
+python -m pip download --require-hashes --only-binary=:all: -r windows.lock -d wheels
+.\tools\install.ps1 -Offline -Destination "$env:LOCALAPPDATA\Skytop\build-001"
+& "$env:LOCALAPPDATA\Skytop\build-001\Skytop.cmd"
+```
+
+Use a fresh folder for every build. The script refuses existing destinations and runs a smoke check before creating the launcher. To roll back, close Skytop and start the previous folder's launcher. Keep the base Python installation in place. This is an unsigned developer installation. The lock pins the three x64 wheels observed in Windows CI. It does not attest to the safety of the original packages, the Python runtime or the compiler.

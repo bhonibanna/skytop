@@ -11,6 +11,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -18,9 +19,9 @@ jobs:
           python-version: '3.12'
       - if: runner.os == 'Windows'
         run: |
-          python -m pip download --only-binary=:all: -d wheels -r requirements.txt
+          python -m pip download --only-binary=:all: -d wheels --require-hashes -r windows.lock
           python tools/inventory.py wheels windows.cdx.json
-          python -m pip install --no-index --find-links=wheels -r requirements.txt
+          python -m pip install --no-index --find-links=wheels --require-hashes -r windows.lock
           python -m pip check
       - if: runner.os == 'Windows'
         run: python -c "import tkinter, pythoncom, win32gui, win32process, win32com.client, PIL.ImageGrab, skytop.app"
@@ -28,3 +29,11 @@ jobs:
         run: .\native\build.cmd
       - run: python -m compileall -q skytop tests
       - run: python -m unittest discover -s tests -v
+      - name: Install from locked wheels and verify isolated runtime
+        if: runner.os == 'Windows'
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "Skytop smoke"
+          .\tools\install.ps1 -Offline -Destination $dest
+          & "$dest\runtime\Scripts\python.exe" -I -c "from skytop.wgc import binding; assert binding()(0,0,0,None,None,0)<0"
+          if ($LASTEXITCODE -ne 0) { throw "Installed DLL failed" }
+          if (!(Test-Path "$dest\Skytop.cmd")) { throw "Launcher missing" }
