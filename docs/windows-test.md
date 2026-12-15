@@ -22,3 +22,5 @@ CI exercises a blank owned Tk surface on Windows. It checks client-area dimensio
 - [ ] Test Read + listen with a headset, speakers, unavailable microphone and incompatible recognition language. Measure time from audible speech onset to playback silence. Confirm partial hypotheses never submit an instruction or approve an edit. Test Stop during recognition and startup.
 
 - [ ] Paint and Calculator via Inspect. Test discard, timeout, hotkey, private data outside the window, overlap, app switching, movement and negative display origin. Use a local test endpoint to compare decoded request pixels to the exact approved preview. Confirm no approval button is enabled by streamed text.
+
+Run `python -m benchmarks.windows_capture --strict` after the native build. Keep the fixture foreground. It measures ten captures each of a test-owned four-color canvas, including session creation and polling. It validates dimensions and quadrant colors, never saves pixels, and exits unsuccessfully for any unavailable backend in strict mode. Hosted CI records unverified backends separately when running without --strict. A green CI badge alone cannot sign off WGC.

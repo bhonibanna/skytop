@@ -15,6 +15,10 @@ def binding():
     return capture
 
 
+class Unavailable(RuntimeError):
+    """Capture failed before returning pixels."""
+
+
 def grab(target):
     from PIL import Image
     l, t, r, b = target.bounds
@@ -26,5 +30,5 @@ def grab(target):
     code = binding()(target.hwnd, target.editor, target.pid, c.byref(w.RECT(l, t, r, b)),
                      view, len(data))
     if code != 0:
-        raise RuntimeError("Private window capture unavailable")
+        raise Unavailable(f"Capture HRESULT 0x{code & 0xffffffff:08X}")
     return Image.frombytes("RGB", (width, height), bytes(data), "raw", "BGRX")

@@ -26,3 +26,21 @@ class Capture(unittest.TestCase):
         binding.return_value.return_value = -1
         with self.assertRaises(RuntimeError):
             wgc.grab(target)
+
+    def test_grid_detects_off_by_quadrant(self):
+        from benchmarks.windows_capture import assert_grid, COLORS
+
+        class Image:
+            size = (400, 260)
+            flip = False
+
+            def getpixel(self, point):
+                x, y = point
+                index = 2 * (y > 130) + (x > 200)
+                return bytes.fromhex(COLORS[index ^ self.flip][1:])
+
+        image = Image()
+        assert_grid(image)
+        image.flip = True
+        with self.assertRaises(AssertionError):
+            assert_grid(image)

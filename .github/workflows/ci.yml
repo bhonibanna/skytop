@@ -37,3 +37,6 @@ jobs:
           & "$dest\runtime\Scripts\python.exe" -I -c "from skytop.wgc import binding; assert binding()(0,0,0,None,None,0)<0"
           if ($LASTEXITCODE -ne 0) { throw "Installed DLL failed" }
           if (!(Test-Path "$dest\Skytop.cmd")) { throw "Launcher missing" }
+      - name: Measure owned window capture if an interactive desktop is available
+        if: runner.os == 'Windows'
+        run: python -m benchmarks.windows_capture
