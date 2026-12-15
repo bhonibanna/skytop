@@ -43,6 +43,7 @@ class Proposal:
     key: str
     runtime_id: tuple
     display: str = field(repr=False)
+    expression: str = field(default="", repr=False)
 
 
 def target_window():
@@ -76,13 +77,16 @@ def resolve(key):
     if not runtime:
         raise RuntimeError("Missing button identity")
     result = element(root, automation, target, "CalculatorResults")
+    expression = element(root, automation, target, "CalculatorExpression").CurrentName or ""
+    if len(expression) > 200:
+        raise RuntimeError("Unexpected expression length")
     display = result.CurrentName
     if not display or len(display) > 200 or target_window() != target:
         raise RuntimeError("Unverified Calculator display")
-    return Proposal(target, key, runtime, display), button
+    return Proposal(target, key, runtime, display, expression), button
 
 
-def invoke(button, permitted=lambda: True):
+def invoke(button, permitted):
     from comtypes.gen.UIAutomationClient import IUIAutomationInvokePattern
     pattern = button.GetCurrentPattern(10000).QueryInterface(IUIAutomationInvokePattern)
     if not permitted():
@@ -93,6 +97,7 @@ def invoke(button, permitted=lambda: True):
 def execute(proposal, cancelled):
     if cancelled():
         raise InterruptedError()
+    deadline = time.monotonic() + 5
     stamp = desktop.last_input()
     current, button = resolve(proposal.key)
     if (current != proposal or target_window() != proposal.target
@@ -100,7 +105,7 @@ def execute(proposal, cancelled):
         raise InterruptedError()
     def permitted():
         return (not cancelled() and target_window() == proposal.target
-                and desktop.last_input() == stamp and not cancelled())
+                and desktop.last_input() == stamp and time.monotonic() < deadline and not cancelled())
 
     invoke(button, permitted)
     # An operator can leave the displayed number unchanged. Never retry.
@@ -111,6 +116,6 @@ def execute(proposal, cancelled):
         after, _ = resolve(proposal.key)
         if after.target != proposal.target:
             raise InterruptedError()
-        if after.display != proposal.display:
+        if (after.display, after.expression) != (proposal.display, proposal.expression):
             return True
     return False

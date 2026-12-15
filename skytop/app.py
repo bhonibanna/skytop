@@ -162,7 +162,7 @@ def main():
             return
         if not messagebox.askyesno("Press one Calculator button",
                 f"Press {proposal.key!r} once in Microsoft Calculator?\n"
-                f"Current display: {proposal.display}\n"
+                f"Expression: {proposal.expression or '(empty)'}\nCurrent display: {proposal.display}\n"
                 "Return to the same Calculator within 3 seconds after confirming.",
                 default="no"):
             stop()
@@ -364,13 +364,19 @@ def main():
         if pending is None:
             return
         action, ctx, guide = pending
+        settings = (base.get().strip(), name.get().strip(), instruction.get().strip(),
+                    native.get(), advisor.get().strip())
+        if settings != guide.settings:
+            stop()
+            status.set("Instruction or provider changed. Ask again.")
+            return
         detail = (f"Insert exactly {len(action.text)} characters at editor offset {ctx.insertion}:\n{action.text!r}"
                   if action.kind == "type" else
                   f"Click editor pixel ({action.x}, {action.y}) shown in the preview.")
         if not messagebox.askyesno("Confirm one Notepad edit", f"Notepad window {ctx.target.hwnd}\n{detail}\nPlace the caret without selecting text. Allow once?", default="no"):
             stop()
             return
-        if not session.consume(g):
+        if session.consume(g) != (action, ctx):
             stop()
             status.set("Permission expired. Ask again.")
             return

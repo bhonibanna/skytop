@@ -44,7 +44,7 @@ class OwnedButton(unittest.TestCase):
             self.assertTrue(tuple(node.GetRuntimeId()))
             with self.assertRaises(InterruptedError):
                 calculator.invoke(node, lambda: False)
-            calculator.invoke(node)
+            calculator.invoke(node, lambda: True)
 
         def work():
             pythoncom.CoInitialize()

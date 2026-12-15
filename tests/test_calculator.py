@@ -38,7 +38,7 @@ class CalculatorTests(TestCase):
         self.invoke.assert_called_once()
 
     def test_replaced_button_or_display(self):
-        for changed in (replace(self.proposal, display="5"), replace(self.proposal, runtime_id=(3,))):
+        for changed in (replace(self.proposal, display="5"), replace(self.proposal, expression="3 +"), replace(self.proposal, runtime_id=(3,))):
             with self.assertRaises(InterruptedError):
                 calc.execute(changed, lambda: False)
         self.invoke.assert_not_called()
@@ -62,3 +62,13 @@ class CalculatorTests(TestCase):
         with self.assertRaises(RuntimeError):
             calc.element(root, Mock(), self.target, "num4Button")
         root.FindAll.return_value.GetElement.assert_not_called()
+
+    @patch("skytop.calculator.time.monotonic", side_effect=[0, 6])
+    def test_slow_provider_cannot_act(self, clock):
+        def delayed(button, permitted):
+            if not permitted():
+                raise InterruptedError()
+            self.fail("Stale invocation")
+        self.invoke.side_effect = delayed
+        with self.assertRaises(InterruptedError):
+            calc.execute(self.proposal, lambda: False)

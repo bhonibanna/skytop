@@ -1,6 +1,6 @@
 # Skytop — Engineering Plan
 
-Status: Production development on dev/skytop-mvp. Supervised Notepad edits and experimental Paint and Calculator inspection. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
+Status: Production development on dev/skytop-mvp. Supervised Notepad edits, local Calculator button commands and experimental Paint and Calculator inspection. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
 
 ## Goal
 Build an Apache-2.0-compatible, open-source, Windows-first AI desktop assistant with real-time voice, screen understanding, controlled desktop actions, user interruption, annotations, and pluggable cloud/local models.
