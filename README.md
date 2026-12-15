@@ -24,7 +24,7 @@ Native control uses focused child HWNDs and bounded window messages, with no glo
 
 ## Read-only Watch and provider choice
 
-Watch samples the same focused Notepad window one second after each iteration. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies, but an in-flight HTTP request can continue until completion or socket timeout. Focus is checked at sampling and transport boundaries. A switch away and back between checks can go unnoticed.
+Watch samples the same focused Notepad window one second after each iteration. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
 
 Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Ask requires a vision model capable of the JSON plan format.
 
@@ -39,3 +39,5 @@ Click suggestions include a local 320 × 108 pixel crop with a ring around the r
 Run `python -m benchmarks.loopback` with Pillow. The fixture encodes a synthetic 1280 × 720 frame, sends it over local HTTP and validates a fixed click. It uses Freefall's [MIT clock](THIRD_PARTY.md). Linux Python 3.12.16 with Pillow 13.0.0 (different from the Windows pin), 50 samples each, produced median / p95 of 10.30 / 12.11 ms for compatible chat and 10.50 / 11.65 ms for native Ollama format. These measure encoding, transport and parsing only. No inference, desktop capture, audio or action timing is included.
 
 Watch requires streamed text via OpenAI-compatible SSE or native Ollama JSON lines. It shows provisional text at most ten times a second. The first-text timer starts just before the HTTP call and excludes capture and request encoding. Partial content is display-only. A truncated stream fails the turn. Ask retains a complete validated JSON plan and separate approval.
+
+Provider requests run in a separate spawned process reused within one Watch session. The parent polls at 40 ms intervals during response waits and imposes a 35-second request deadline. It closes the worker when a session ends, loses focus or is cancelled. This isolates blocking network calls, without sandboxing the child or undoing data already sent. Startup, local pipe writes and native capture may delay cancellation. The interval is not a guaranteed stop time.

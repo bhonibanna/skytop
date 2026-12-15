@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from .core import Session
+from .transport import Transport
 from . import desktop, model, watch, voice
 
 
@@ -129,27 +130,24 @@ def main():
             def valid():
                 return session.generation == g and desktop.identify() == target
 
-            def infer(ctx, cancelled):
-                return model.ask(endpoint, selected, key, prompt, ctx.png, ctx.width,
-                                 ctx.height, protocol, live, cancelled)
+            config = endpoint, selected, key, prompt
+            with Transport() as transport:
+                if live:
+                    events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
 
-            if live:
-                events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
-                def partial(text, first):
-                    events.put(("tick", g, f"AI • {first:.0f} ms to first text • " + text[:80]))
+                    def partial(text, first):
+                        events.put(("tick", g, f"AI • {first:.0f} ms to first text • " + text[:80]))
 
-                def describe(frame, cancelled):
-                    return model.describe(endpoint, selected, key, prompt, frame, protocol,
-                                          cancelled, partial)
+                    def describe(frame, cancelled):
+                        return transport.query(config, frame, protocol, cancelled, partial)
 
-                count = watch.monitor(lambda: desktop.capture(target),
-                                      describe,
-                                      lambda n, text: events.put(("scene", g, (n, text))), valid)
-                events.put(("done", g, f"Watch ended after {count} requests."))
-            else:
-                ctx = desktop.capture(target)
-                reply, action = infer(ctx, lambda: not valid())
-                events.put(("plan", g, (reply, action, ctx)))
+                    count = watch.monitor(lambda: desktop.capture(target), describe,
+                                          lambda n, text: events.put(("scene", g, (n, text))), valid)
+                    events.put(("done", g, f"Watch ended after {count} requests."))
+                else:
+                    ctx = desktop.capture(target)
+                    reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                    events.put(("plan", g, (reply, action, ctx)))
         launch(g, observe)
 
     def run_action():
