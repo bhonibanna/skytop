@@ -53,11 +53,17 @@ static HRESULT grab(HWND window, HWND editor, DWORD pid, RECT crop, BYTE* output
     if (size.Width != rect.right-rect.left || size.Height != rect.bottom-rect.top)
         return E_BOUNDS;
 
-    com_ptr<ID3D11Device> device;
+    // Reuse only the D3D device on the calling worker. Never retain frames,
+    // capture items or a window session between samples.
+    static thread_local com_ptr<ID3D11Device> device;
+    if (!device || FAILED(device->GetDeviceRemovedReason())) {
+        device = nullptr;
+        check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+            device.put(), nullptr, nullptr));
+    }
     com_ptr<ID3D11DeviceContext> context;
-    check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
-        device.put(), nullptr, context.put()));
+    device->GetImmediateContext(context.put());
     com_ptr<::IInspectable> inspectable;
     check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(),
         inspectable.put()));

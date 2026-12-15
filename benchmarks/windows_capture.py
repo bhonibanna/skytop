@@ -65,7 +65,7 @@ def measure(count=10):
                         raise AssertionError("Wrong client dimensions")
                     assert_grid(image)
                 else:
-                    result[label] = {"status": "pass", "frames": count,
+                    result[label] = {"status": "pass", "frames": count, "cold_ms": round(samples[0], 2),
                                      "p50_ms": round(statistics.median(samples), 2),
                                      "p95_ms": round(statistics.quantiles(samples, n=100,
                                                      method="inclusive")[94], 2)}
