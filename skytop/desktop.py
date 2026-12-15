@@ -1,63 +1,134 @@
-"""Windows foreground-window capture and narrowly scoped input."""
+"""Guarded Windows Notepad sandbox. No global input injection."""
 import ctypes
+from ctypes import wintypes as wt
+from dataclasses import dataclass, field
 import io
+import ntpath
 import sys
 import time
-from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Target:
+    hwnd: int
+    pid: int
+    bounds: tuple
+    editor: int
+
 
 @dataclass(frozen=True)
 class Context:
-    hwnd: int
-    bounds: tuple
-    png: bytes
+    target: Target
+    png: bytes = field(repr=False)
     width: int
     height: int
 
+
 def setup():
     if sys.platform != "win32":
-        raise RuntimeError("Desktop control requires Windows")
-    ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        raise RuntimeError("Windows required")
+    user = ctypes.windll.user32
+    user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    user.GetThreadDpiAwarenessContext.restype = wt.HANDLE
+    if not user.AreDpiAwarenessContextsEqual(
+            wt.HANDLE(user.GetThreadDpiAwarenessContext()), ctypes.c_void_p(-4)):
+        raise RuntimeError("Per-monitor DPI awareness required")
 
-def capture():
-    import win32gui
+
+class ThreadInfo(ctypes.Structure):
+    _fields_ = [("size", wt.DWORD), ("flags", wt.DWORD)] + [
+        (key, wt.HWND) for key in ("active", "focus", "capture", "menu", "move", "caret")
+    ] + [("rect", wt.RECT)]
+
+
+def identify():
+    import win32gui as gui
+    import win32process
+    import win32api
+    hwnd = gui.GetForegroundWindow()
+    if not hwnd or gui.IsIconic(hwnd) or gui.GetClassName(hwnd).lower() != "notepad":
+        raise RuntimeError("Select Notepad")
+    thread, pid = win32process.GetWindowThreadProcessId(hwnd)
+    handle = win32api.OpenProcess(0x1000, False, pid)
+    try:
+        path = ctypes.create_unicode_buffer(32768)
+        size = wt.DWORD(len(path))
+        if not ctypes.windll.kernel32.QueryFullProcessImageNameW(
+                wt.HANDLE(int(handle)), 0, path, ctypes.byref(size)):
+            raise RuntimeError("Process unavailable")
+        if ntpath.basename(path.value).lower() != "notepad.exe":
+            raise RuntimeError("Unsupported process")
+    finally:
+        handle.Close()
+    info = ThreadInfo()
+    info.size = ctypes.sizeof(info)
+    if not ctypes.windll.user32.GetGUIThreadInfo(thread, ctypes.byref(info)):
+        raise RuntimeError("Focus unavailable")
+    if (info.flags & ~1 or info.active != hwnd or not info.focus or info.capture
+            or not gui.IsChild(hwnd, info.focus)
+            or gui.GetClassName(info.focus).lower() not in ("edit", "richeditd2dpt", "richedit50w")
+            or gui.GetWindowLong(info.focus, -16) & 0x20):
+        raise RuntimeError("Focus a plain editor")
+    return Target(hwnd, pid, gui.GetWindowRect(hwnd), info.focus)
+
+
+def capture(target):
     from PIL import ImageGrab
-    hwnd = win32gui.GetForegroundWindow()
-    if not hwnd or win32gui.IsIconic(hwnd):
-        raise RuntimeError("No visible foreground window")
-    l,t,r,b = win32gui.GetWindowRect(hwnd)
+    if identify() != target:
+        raise RuntimeError("Target changed")
+    l, t, r, b = target.bounds
     if r <= l or b <= t or (r-l)*(b-t) > 20_000_000:
-        raise RuntimeError("Unsupported window geometry")
-    image = ImageGrab.grab(bbox=(l,t,r,b), all_screens=True)
+        raise RuntimeError("Unsupported geometry")
+    image = ImageGrab.grab(window=target.hwnd)
+    if image.size != (r-l, b-t) or identify() != target:
+        raise RuntimeError("Capture mismatch")
     buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    return Context(hwnd,(l,t,r,b),buf.getvalue(),image.width,image.height)
+    image.save(buf, format="PNG", compress_level=2)
+    return Context(target, buf.getvalue(), *image.size)
+
+
+def client_point(ctx, action, gui):
+    if not (0 <= action.x < ctx.width and 0 <= action.y < ctx.height):
+        raise RuntimeError("Outside image")
+    target = ctx.target
+    point = target.bounds[0]+action.x, target.bounds[1]+action.y
+    if gui.WindowFromPoint(point) != target.editor:
+        raise RuntimeError("Outside editor or obstructed")
+    x, y = gui.ScreenToClient(target.editor, point)
+    if not (0 <= x < 32768 and 0 <= y < 32768):
+        raise RuntimeError("Invalid client point")
+    return x | (y << 16)
+
 
 def execute(action, context, cancelled):
-    import win32gui
-    import pyautogui
-    pyautogui.FAILSAFE = True
-    if cancelled() or win32gui.GetForegroundWindow() != context.hwnd:
-        raise RuntimeError("Target changed or interrupted")
-    if tuple(win32gui.GetWindowRect(context.hwnd)) != context.bounds:
-        raise RuntimeError("Window moved; ask again")
-    current = capture()
-    if current.png != context.png or current.hwnd != context.hwnd:
-        raise RuntimeError("Screen changed; ask again")
-    if cancelled():
-        raise RuntimeError("Interrupted")
+    import win32gui as gui
+    import win32api
+    target = context.target
+    pointer = gui.GetCursorPos()
+
+    def guard():
+        if (cancelled() or identify() != target or gui.GetCursorPos() != pointer
+                or any(win32api.GetAsyncKeyState(k) & 0x8000 for k in (1, 2, 4, 16, 17, 18, 91, 92))
+                or cancelled()):
+            raise RuntimeError("Interrupted")
+
+    guard()
+    if capture(target) != context:
+        raise RuntimeError("Stale frame")
+    guard()
     if action.kind == "click":
-        x,y = context.bounds[0]+action.x, context.bounds[1]+action.y
-        if not pyautogui.onScreen(x,y):
-            raise RuntimeError("Prototype supports primary monitor input only")
-        if win32gui.GetAncestor(win32gui.WindowFromPoint((x,y)), 2) != context.hwnd:
-            raise RuntimeError("Target is obscured")
-        if not cancelled():
-            pyautogui.click(x,y)
+        point = client_point(context, action, gui)
+        guard()
+        gui.SendMessageTimeout(target.editor, 0x201, 1, point, 2, 250)
+        # Always release the button on the same control.
+        gui.SendMessageTimeout(target.editor, 0x202, 0, point, 2, 250)
     elif action.kind == "type":
         for char in action.text:
-            if cancelled() or win32gui.GetForegroundWindow() != context.hwnd:
-                raise RuntimeError("Typing interrupted")
-            pyautogui.write(char, interval=0)
-            time.sleep(.03)
+            guard()
+            gui.SendMessageTimeout(target.editor, 0x102, ord(char), 0, 2, 250)
+            time.sleep(.015)
     else:
         raise RuntimeError("Unsupported action")
+    time.sleep(.15)
+    guard()
+    return capture(target) != context

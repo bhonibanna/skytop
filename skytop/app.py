@@ -1,130 +1,174 @@
-"""Minimal local desktop UI. No automatic execution."""
+"""Windows assistant. Tk owns presentation. Workers never touch widgets."""
+import ctypes
+from ctypes import wintypes
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox
+
 from .core import Session
 from . import desktop, model
+
+
+def emergency(session, events, ready):
+    user = ctypes.windll.user32
+    if not user.RegisterHotKey(None, 1, 0x4003, 0x1B):
+        ready.put(False)
+        return
+    ready.put(True)
+    msg = wintypes.MSG()
+    while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        if msg.message == 0x312:
+            events.put(("stop", session.stop(), None))
+
 
 def main():
     desktop.setup()
     root = tk.Tk()
-    root.title("Skytop | Experimental")
-    root.geometry("610x450")
+    root.title("Skytop • Notepad sandbox")
+    root.geometry("560x530")
     session = Session()
     events = queue.Queue()
+    ready = queue.Queue()
+    threading.Thread(target=emergency, args=(session, events, ready), daemon=True).start()
+    if not ready.get(timeout=3):
+        messagebox.showerror("Safety", "Ctrl+Alt+Esc unavailable")
+        root.destroy()
+        return
+
+    status = tk.StringVar(value="Use a disposable Notepad document only.")
+    bar = tk.Frame(root)
+    bar.pack(fill="x", padx=8, pady=6)
+    panel = tk.Frame(root)
+    panel.pack(fill="both", expand=True, padx=12)
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
-    name = tk.StringVar(value="")
+    name = tk.StringVar()
     instruction = tk.StringVar()
-    status = tk.StringVar(value="Set a vision model. Start with a disposable Notepad window.")
-    for label, var in [("Model endpoint",base),("Vision model",name),("Instruction",instruction)]:
-        tk.Label(root,text=label).pack(anchor="w",padx=12)
-        tk.Entry(root,textvariable=var).pack(fill="x",padx=12,pady=4)
-    output = tk.Text(root,height=8,wrap="word")
-    output.pack(fill="both",expand=True,padx=12,pady=8)
-    tk.Label(root,textvariable=status,wraplength=570).pack()
-    generation = session.generation
+    for label, var in [("Endpoint", base), ("Vision model", name), ("Instruction", instruction)]:
+        tk.Label(panel, text=label).pack(anchor="w")
+        entry = tk.Entry(panel, textvariable=var)
+        entry.pack(fill="x", pady=4)
+    controls = tk.Frame(panel)
+    controls.pack(fill="x", pady=6)
+    output = tk.Text(panel, wrap="word", state="disabled")
+    output.pack(fill="both", expand=True, pady=8)
+    pending = None
+
+    def display(text):
+        output.config(state="normal")
+        output.delete("1.0", "end")
+        output.insert("end", text)
+        output.config(state="disabled")
+
+    def compact(active):
+        if active:
+            panel.pack_forget()
+            root.geometry("460x82")
+        else:
+            panel.pack(fill="both", expand=True, padx=12)
+            root.geometry("560x530")
+        root.attributes("-topmost", active)
+        root.deiconify()
+
     def stop():
-        nonlocal generation
-        generation = session.stop()
+        nonlocal pending
+        session.stop()
+        pending = None
         approve.config(state="disabled")
-        status.set("Stopped. No pending action.")
+        compact(False)
+        status.set("Stopped. Pending permission cleared.")
+
+    def launch(g, job):
+        compact(True)
+        status.set("Focus the Notepad editor within 3 seconds. Keep the mouse still.")
+        def worker():
+            try:
+                time.sleep(3)
+                if session.generation == g:
+                    job()
+            except Exception as exc:
+                events.put(("done", g, "Stopped. Check focus, editor and connection. " + type(exc).__name__))
+        threading.Thread(target=worker, daemon=True).start()
+
     def ask():
-        nonlocal generation
         stop()
-        g = generation
-        endpoint, model_name, prompt = base.get().strip(),name.get().strip(),instruction.get().strip()
+        g = session.generation
+        endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
         try:
             model.endpoint_url(endpoint)
-            if not model_name or not prompt: raise ValueError("Model and instruction required")
-        except ValueError as e:
-            status.set(str(e)); return
-        if not messagebox.askyesno("Screen sharing",f"Send a screenshot of the next foreground window to {endpoint}? Close sensitive windows. After OK, select your target in 3 seconds."):
+            if not selected or not prompt:
+                raise ValueError("Enter a model and instruction.")
+        except ValueError as exc:
+            status.set(str(exc))
             return
-        root.iconify()
-        def worker():
-            try:
-                import time
-                time.sleep(3)
-                if g != session.generation: return
-                ctx = desktop.capture()
-                if g != session.generation: return
-                reply, action = model.ask(endpoint,model_name,os.getenv("SKYTOP_API_KEY",""),prompt,ctx.png,ctx.width,ctx.height)
-                events.put(("plan",g,reply,action,ctx))
-            except Exception as e:
-                events.put(("error",g,type(e).__name__))
-        threading.Thread(target=worker,daemon=True).start()
-    def run_action():
-        p = session.consume(generation)
-        approve.config(state="disabled")
-        if not p:
-            status.set("Approval expired. Ask again."); return
-        action, ctx = p
-        g = generation
-        root.iconify()
-        def worker():
-            try:
-                import time
-                time.sleep(3)
-                desktop.execute(action,ctx,lambda:g != session.generation)
-                events.put(("done",g,"Action attempted. Verify the result."))
-            except Exception as e:
-                events.put(("done",g,str(e)))
-        threading.Thread(target=worker,daemon=True).start()
-    def speak():
-        reply = output.get("1.0","end").strip()
-        def worker():
-            import pythoncom
-            pythoncom.CoInitialize()
-            try:
-                import win32com.client
-                win32com.client.Dispatch("SAPI.SpVoice").Speak(reply)
-            except Exception:
-                events.put(("done",generation,"Speech unavailable"))
-            finally:
-                pythoncom.CoUninitialize()
-        threading.Thread(target=worker,daemon=True).start()
-    def voice():
-        # Windows voice typing is user-operated and does not submit automatically.
-        status.set("Focus Instruction and press Win+H to dictate; review before Ask.")
-    def poll():
-        try:
-            while True:
-                event = events.get_nowait()
-                kind,g,*args = event
-                if g != generation: continue
-                root.deiconify()
-                if kind=="plan":
-                    reply,action,ctx=args
-                    output.delete("1.0","end")
-                    output.insert("end",reply + ("\n\nProposed: "+repr(action) if action else ""))
-                    if action and session.propose(g,action,ctx):
-                        approve.config(state="normal")
-                        status.set("Review exact action. Approve within 30s; return to target in 3s.")
-                    else: status.set("No action proposed.")
-                else: status.set(str(args[0]))
-        except queue.Empty: pass
-        root.after(100,poll)
-    bar=tk.Frame(root); bar.pack(pady=6)
-    tk.Button(bar,text="Ask",command=ask).pack(side="left")
-    approve=tk.Button(bar,text="Approve one action",command=run_action,state="disabled"); approve.pack(side="left")
-    tk.Button(bar,text="Stop",command=stop).pack(side="left")
-    tk.Button(bar,text="Voice typing",command=voice).pack(side="left")
-    tk.Button(bar,text="Read reply",command=speak).pack(side="left")
-    # Global emergency hotkey is polled on the UI thread.
-    import ctypes
-    user32=ctypes.windll.user32
-    if not user32.RegisterHotKey(None,1,0x4003,0x1B):
-        messagebox.showerror("Safety","Cannot register Ctrl+Alt+Esc. Exiting."); root.destroy(); return
-    def hotkey():
-        from ctypes import wintypes
-        msg=wintypes.MSG()
-        if user32.PeekMessageW(ctypes.byref(msg),None,0x0312,0x0312,1):
-            stop(); root.deiconify()
-        root.after(40,hotkey)
-    root.protocol("WM_DELETE_WINDOW",lambda:(stop(),user32.UnregisterHotKey(None,1),root.destroy()))
-    root.after(40,hotkey); root.after(100,poll); root.mainloop()
+        if not messagebox.askyesno("Share Notepad", f"Send one whole Notepad window and instruction to {endpoint} using {selected}? Include only disposable data."):
+            return
 
-if __name__=="__main__":
+        def observe():
+            target = desktop.identify()
+            ctx = desktop.capture(target)
+            if session.generation != g or desktop.identify() != target:
+                return events.put(("done", g, "Focus changed"))
+            key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
+            reply, action = model.ask(endpoint, selected, key, prompt, ctx.png, ctx.width, ctx.height)
+            events.put(("plan", g, (reply, action, ctx)))
+        launch(g, observe)
+
+    def run_action():
+        nonlocal pending
+        g = session.generation
+        if pending is None:
+            return
+        action, ctx = pending
+        if not messagebox.askyesno("Confirm one Notepad edit", f"Window {ctx.target.hwnd}\n{action!r}\nThis may replace selected text. Allow once?", default="no"):
+            stop()
+            return
+        if not session.consume(g):
+            stop()
+            status.set("Permission expired. Ask again.")
+            return
+        pending = None
+        approve.config(state="disabled")
+        def act():
+            changed = desktop.execute(action, ctx, lambda: session.generation != g)
+            events.put(("done", g, "Pixels changed. Verify manually." if changed else "No visible change. Check manually."))
+        launch(g, act)
+
+    def poll():
+        nonlocal pending
+        while not events.empty():
+            kind, g, data = events.get_nowait()
+            if g != session.generation:
+                continue
+            if kind == "stop":
+                stop()
+                continue
+            compact(False)
+            if kind == "plan":
+                reply, action, ctx = data
+                display(reply)
+                if action and session.propose(g, action, ctx):
+                    pending = action, ctx
+                    approve.config(state="normal")
+                    status.set("Review one proposed edit within 30 seconds.")
+                else:
+                    status.set("Read-only answer")
+            else:
+                status.set(data)
+        root.after(50, poll)
+
+    tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white").pack(side="left")
+    tk.Label(bar, textvariable=status, wraplength=290).pack(side="left")
+    tk.Button(controls, text="Ask", command=ask).pack(side="left")
+    approve = tk.Button(controls, text="Review edit", command=run_action, state="disabled")
+    approve.pack(side="left")
+    tk.Button(controls, text="Dictate (Win+H)", command=lambda: entry.focus_set()).pack(side="left")
+    root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
+    root.after(50, poll)
+    root.mainloop()
+
+
+if __name__ == "__main__":
     main()

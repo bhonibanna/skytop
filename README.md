@@ -1,20 +1,23 @@
 # Skytop
 
-Experimental Windows-first desktop AI assistant. No release yet. Inspired by publicly documented Skydive capabilities; independently implemented, not affiliated with OpenAI.
+Experimental independent Windows assistant. See [architecture](ARCHITECTURE.md) and [release gates](docs/windows-test.md). No production release.
 
-## Run on Windows 10/11
-Install Python 3.12 (including Tcl/Tk). In PowerShell:
+## Disposable Windows 10/11 VM
+
+Use Python 3.12 x64 with Tk and an ordinary user account.
+
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe -m skytop.app
 ```
-Choose a model and endpoint; set SKYTOP_API_KEY in your environment if required. The default endpoint is local Ollama (install a vision model and use its actual model name). Cloud examples: OpenAI https://api.openai.com/v1; Gemini https://generativelanguage.googleapis.com/v1beta/openai; only models supporting image inputs and compatible chat completions work. No provider has been live-tested.
 
-Click Ask for one screen-aware suggestion. Explicit consent is required to send a screenshot to the configured endpoint each time. Only one click or text action is proposed; review and approve separately. Use Stop or Ctrl+Alt+Esc to discard pending work. Voice input is optional Windows speech recognition, processed according to Windows settings; it fills the instruction field, never submits automatically. Spoken replies use Windows SAPI. Use a disposable VM and Notepad for initial tests. Never use sensitive screens, passwords, payments or administrative tools.
+Use a local vision model via Ollama at http://127.0.0.1:11434/v1 or an HTTPS OpenAI-compatible chat endpoint. Enter the installed model ID. For authenticated requests set SKYTOP_API_BASE to the exact endpoint entered in the UI and SKYTOP_API_KEY in the launching process. An unmatched endpoint receives no key.
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
+Open a blank disposable Notepad document. Ask, consent and focus its editor within three seconds. The whole window including tabs and titles is shared. Keep it visible and stationary. No other app is supported. The sandbox checks class and process name, not publisher identity. Do not use secrets or valuable documents.
 
-See docs/architecture.md and docs/windows-test.md. This is a stepwise prototype, not continuous live-video or full-duplex voice parity. No release or merge until review.
+Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing can overwrite a selection. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
+
+Native control uses focused child HWNDs and bounded window messages, with no global mouse or keyboard fallback. Unsupported Notepad versions, different focus, geometry, DPI or pixels can prevent edits. A blinking caret can cause a conservative rejection. UI Automation tree inspection remains pending.
