@@ -21,3 +21,9 @@ Open a blank disposable Notepad document. Ask, consent and focus its editor with
 Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing can overwrite a selection. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
 
 Native control uses focused child HWNDs and bounded window messages, with no global mouse or keyboard fallback. Unsupported Notepad versions, different focus, geometry, DPI or pixels can prevent edits. A blinking caret can cause a conservative rejection. UI Automation tree inspection remains pending.
+
+## Read-only Watch and provider choice
+
+Watch samples the same focused Notepad window one second after each iteration. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies, but an in-flight HTTP request can continue until completion or socket timeout. Focus is checked at sampling and transport boundaries. A switch away and back between checks can go unnoticed.
+
+Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Providers require a vision model capable of the JSON plan format.

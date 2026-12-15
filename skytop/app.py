@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from .core import Session
-from . import desktop, model
+from . import desktop, model, watch
 
 
 def emergency(session, events, ready):
@@ -92,7 +92,9 @@ def main():
                 events.put(("done", g, "Stopped. Check focus, editor and connection. " + type(exc).__name__))
         threading.Thread(target=worker, daemon=True).start()
 
-    def ask():
+    native = tk.BooleanVar()
+
+    def ask(live=False):
         stop()
         g = session.generation
         endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
@@ -103,17 +105,32 @@ def main():
         except ValueError as exc:
             status.set(str(exc))
             return
-        if not messagebox.askyesno("Share Notepad", f"Send one whole Notepad window and instruction to {endpoint} using {selected}? Include only disposable data."):
+        protocol = native.get()
+        scope = "up to 12 changed whole-window images over 60 seconds" if live else "one whole-window image"
+        if not messagebox.askyesno("Share Notepad", f"Send {scope} and instruction to {endpoint} using {selected}? Include only disposable data.", default="no"):
             return
 
         def observe():
             target = desktop.identify()
-            ctx = desktop.capture(target)
-            if session.generation != g or desktop.identify() != target:
-                return events.put(("done", g, "Focus changed"))
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
-            reply, action = model.ask(endpoint, selected, key, prompt, ctx.png, ctx.width, ctx.height)
-            events.put(("plan", g, (reply, action, ctx)))
+
+            def valid():
+                return session.generation == g and desktop.identify() == target
+
+            def infer(ctx, cancelled):
+                return model.ask(endpoint, selected, key, prompt, ctx.png, ctx.width,
+                                 ctx.height, protocol, live, cancelled)
+
+            if live:
+                events.put(("tick", g, "Watching Notepad • 60 seconds maximum"))
+                count = watch.monitor(lambda: desktop.capture(target),
+                                      lambda frame, cancel: infer(frame, cancel)[0],
+                                      lambda n, text: events.put(("scene", g, (n, text))), valid)
+                events.put(("done", g, f"Watch ended after {count} requests."))
+            else:
+                ctx = desktop.capture(target)
+                reply, action = infer(ctx, lambda: not valid())
+                events.put(("plan", g, (reply, action, ctx)))
         launch(g, observe)
 
     def run_action():
@@ -142,6 +159,14 @@ def main():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "tick":
+                status.set(data)
+                continue
+            if kind == "scene":
+                n, text = data
+                display(text)
+                status.set(f"Watch {n}/12 • " + text[:90])
+                continue
             if kind == "stop":
                 stop()
                 continue
@@ -162,6 +187,11 @@ def main():
     tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white").pack(side="left")
     tk.Label(bar, textvariable=status, wraplength=290).pack(side="left")
     tk.Button(controls, text="Ask", command=ask).pack(side="left")
+    tk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left")
+    def protocol_changed():
+        base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
+    tk.Checkbutton(controls, text="Native Ollama", variable=native,
+                   command=protocol_changed).pack(side="left")
     approve = tk.Button(controls, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="left")
     tk.Button(controls, text="Dictate (Win+H)", command=lambda: entry.focus_set()).pack(side="left")
