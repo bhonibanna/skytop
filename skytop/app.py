@@ -10,7 +10,7 @@ from tkinter import messagebox
 
 from .core import Session
 from .transport import Transport
-from . import desktop, model, watch, voice, diagnostics
+from . import desktop, model, watch, voice, diagnostics, inspect_window
 
 
 def emergency(session, events, ready):
@@ -28,7 +28,7 @@ def emergency(session, events, ready):
 def main():
     desktop.setup()
     root = tk.Tk()
-    root.title("Skytop • Notepad sandbox")
+    root.title("Skytop • Windows preview")
     root.geometry("600x610")
     session = Session()
     events = queue.Queue()
@@ -114,6 +114,79 @@ def main():
         threading.Thread(target=worker, daemon=True).start()
 
     native = tk.BooleanVar()
+
+    def inspect_once():
+        stop()
+        g = session.generation
+        endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
+        protocol = native.get()
+        try:
+            model.endpoint_url(endpoint)
+            if not selected or not prompt:
+                raise ValueError()
+        except ValueError:
+            status.set("Enter an endpoint, model and instruction.")
+            return
+        if not messagebox.askokcancel("Local preview",
+                "Focus Paint or Calculator in 3 seconds. The client area will be captured "
+                "locally. You can review it before sharing. Requires native capture.", default="cancel"):
+            return
+        limit = (max(100, min(1000, root.winfo_screenwidth()-120)),
+                 max(100, min(650, root.winfo_screenheight()-320)))
+
+        def snapshot():
+            frame = inspect_window.capture(limit, lambda: session.generation != g)
+            events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol)))
+        launch(g, snapshot)
+        status.set("Focus Paint or Calculator within 3 seconds.")
+
+    def inspect_preview(g, data):
+        import io
+        from PIL import Image, ImageTk
+        frame, endpoint, selected, prompt, protocol = data
+        dialog = tk.Toplevel(root)
+        dialog.title("Local preview • " + frame.app)
+        dialog.transient(root)
+        with Image.open(io.BytesIO(frame.png)) as image:
+            dialog.photo = ImageTk.PhotoImage(image)
+        tk.Label(dialog, text=f"Send only this image and the instruction to {endpoint} "
+                 f"using {selected}?", wraplength=500).pack(pady=6)
+        tk.Label(dialog, text=prompt, wraplength=500, height=2).pack()
+        tk.Label(dialog, image=dialog.photo).pack()
+
+        def dismiss():
+            dialog.destroy()
+            stop()
+
+        def send():
+            dialog.destroy()
+            if g != session.generation:
+                return
+            status.set("Reading approved image…")
+            display("")
+            def worker():
+                try:
+                    key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
+                    answer = inspect_window.describe(frame, (endpoint, selected, key, prompt), protocol,
+                             lambda: session.generation != g,
+                             lambda text, _: events.put(("excerpt", g, text)))
+                    events.put(("answer", g, answer))
+                except Exception:
+                    events.put(("done", g, "Inspection failed. No action available."))
+            threading.Thread(target=worker, daemon=True).start()
+
+        def expire():
+            if session.generation != g:
+                dialog.destroy()
+            else:
+                dialog.after(100, expire)
+        dialog.protocol("WM_DELETE_WINDOW", dismiss)
+        dialog.bind("<Escape>", lambda _: dismiss())
+        tk.Button(dialog, text="Discard", command=dismiss).pack(side="left", padx=10, pady=8)
+        tk.Button(dialog, text="Share once • read only", command=send).pack(side="right", padx=10)
+        dialog.grab_set()
+        dialog.after(30000, dismiss)
+        expire()
 
     def check_provider():
         stop()
@@ -276,6 +349,15 @@ def main():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "snapshot":
+                compact(False)
+                inspect_preview(g, data)
+                continue
+            if kind in ("excerpt", "answer"):
+                display(data)
+                if kind == "answer":
+                    status.set("Read-only answer. No edit available.")
+                continue
             if kind == "dictation":
                 instruction.set(data)
                 status.set("Review transcription before Ask.")
@@ -310,6 +392,7 @@ def main():
 
     tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white").pack(side="left")
     tk.Label(bar, textvariable=status, wraplength=290).pack(side="left")
+    tk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
     tk.Button(controls, text="Test model", command=check_provider).pack(side="left")
     tk.Button(controls, text="Ask", command=ask).pack(side="left")
     tk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left")

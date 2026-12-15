@@ -49,14 +49,8 @@ def client_bounds(gui, hwnd):
             *gui.ClientToScreen(hwnd, (right, bottom)))
 
 
-def identify():
-    import win32gui as gui
-    import win32process
+def process_name(pid):
     import win32api
-    hwnd = gui.GetForegroundWindow()
-    if not hwnd or gui.IsIconic(hwnd) or gui.GetClassName(hwnd).lower() != "notepad":
-        raise RuntimeError("Select Notepad")
-    thread, pid = win32process.GetWindowThreadProcessId(hwnd)
     handle = win32api.OpenProcess(0x1000, False, pid)
     try:
         path = ctypes.create_unicode_buffer(32768)
@@ -64,10 +58,20 @@ def identify():
         if not ctypes.windll.kernel32.QueryFullProcessImageNameW(
                 wt.HANDLE(int(handle)), 0, path, ctypes.byref(size)):
             raise RuntimeError("Process unavailable")
-        if ntpath.basename(path.value).lower() != "notepad.exe":
-            raise RuntimeError("Unsupported process")
+        return ntpath.basename(path.value).lower()
     finally:
         handle.Close()
+
+
+def identify():
+    import win32gui as gui
+    import win32process
+    hwnd = gui.GetForegroundWindow()
+    if not hwnd or gui.IsIconic(hwnd) or gui.GetClassName(hwnd).lower() != "notepad":
+        raise RuntimeError("Select Notepad")
+    thread, pid = win32process.GetWindowThreadProcessId(hwnd)
+    if process_name(pid) != "notepad.exe":
+        raise RuntimeError("Unsupported process")
     info = ThreadInfo()
     info.size = ctypes.sizeof(info)
     if not ctypes.windll.user32.GetGUIThreadInfo(thread, ctypes.byref(info)):
@@ -146,6 +150,8 @@ def insert(gui, editor, text, guard):
 
 
 def execute(action, context, cancelled):
+    if type(context) is not Context or context.target.editor == context.target.hwnd:
+        raise RuntimeError("Read-only surface")
     import win32gui as gui
     import win32api
     target = context.target

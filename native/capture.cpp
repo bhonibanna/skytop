@@ -28,7 +28,7 @@ static RECT bounds(HWND window) {
 static bool valid(HWND window, HWND editor, DWORD pid, RECT crop) {
     DWORD a{}, b{};
     RECT actual{};
-    if (!IsChild(window, editor) || GetForegroundWindow() != window ||
+    if ((window != editor && !IsChild(window, editor)) || GetForegroundWindow() != window ||
         !GetWindowThreadProcessId(window, &a) || !GetWindowThreadProcessId(editor, &b) ||
         a != pid || b != pid || !GetClientRect(editor, &actual)) return false;
     POINT origin{};

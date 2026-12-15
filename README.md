@@ -16,7 +16,7 @@ py -3.12 -m venv .venv
 
 Use a local vision model via Ollama at http://127.0.0.1:11434/v1 or an HTTPS OpenAI-compatible chat endpoint. Enter the installed model ID. For authenticated requests set SKYTOP_API_BASE to the exact endpoint entered in the UI and SKYTOP_API_KEY in the launching process. An unmatched endpoint receives no key.
 
-Open a blank disposable Notepad document. Ask, consent and focus its editor within three seconds. The focused editor client area is shared. Keep all other windows clear of the editor. Keep it visible and stationary. No other app is supported. The sandbox checks class and process name, not publisher identity. Do not use secrets or valuable documents.
+Open a blank disposable Notepad document. Ask, consent and focus its editor within three seconds. The focused editor client area is shared. Keep all other windows clear of the editor. Keep it visible and stationary. Only Notepad supports edits. Inspect supports limited read-only previews separately. The sandbox checks class and process name, not publisher identity. Do not use secrets or valuable documents.
 
 Review edit shows the exact proposed click or ASCII insertion. Confirm once within 30 seconds and refocus the same editor. Typing requires an empty selection. Skytop checks caret movement after each character and refuses ambiguous offsets at or above 65,535. Stop or Ctrl+Alt+Esc invalidates work. Already sent data and partial edits cannot be recalled. Pointer movement during execution interrupts further input. A changed image alone cannot prove success. No automatic retries.
 
@@ -71,3 +71,9 @@ Enter a different model ID in the review field. Ask sends a second request only 
 ## Test model before sharing
 
 Use **Test model** with a selected endpoint and vision model. After confirmation it sends a randomly generated two-color image with fixed prompts, first through structured Ask and then streaming Watch. No desktop capture, edit permissions, user instruction or microphone is involved. A failed test can mean a model formatted its response differently. A pass is a compatibility check for this sample only. Provider charges can apply.
+
+## Read-only inspection beyond Notepad
+
+Build the native DLL and use **Inspect** with Paint or Calculator. Select the target within three seconds. Skytop checks the process name and focused UI Automation path, captures the client area locally and displays the exact scaled image for approval. The preview expires after 30 seconds. Discard it if it contains anything sensitive. Share once sends only that snapshot and the original instruction for streaming text. It never returns an edit proposal.
+
+This path always uses WGC. A packaged application hosted in a separate process, unsupported Windows build, unsupported GPU or mismatch in window dimensions can prevent inspection. Process names are not digital signatures. Other visible content in the window may be sensitive even if the focused element is safe.
