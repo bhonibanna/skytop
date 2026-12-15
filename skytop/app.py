@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from .core import Session
-from . import desktop, model, watch
+from . import desktop, model, watch, voice
 
 
 def emergency(session, events, ready):
@@ -52,6 +52,10 @@ def main():
         entry.pack(fill="x", pady=4)
     controls = tk.Frame(panel)
     controls.pack(fill="x", pady=6)
+    audio = tk.Frame(panel)
+    audio.pack(fill="x")
+    preview = tk.Label(panel)
+    preview.pack()
     output = tk.Text(panel, wrap="word", state="disabled")
     output.pack(fill="both", expand=True, pady=8)
     pending = None
@@ -76,6 +80,8 @@ def main():
         nonlocal pending
         session.stop()
         pending = None
+        preview.configure(image="")
+        preview.image = None
         approve.config(state="disabled")
         compact(False)
         status.set("Stopped. Pending permission cleared.")
@@ -147,17 +153,54 @@ def main():
             status.set("Permission expired. Ask again.")
             return
         pending = None
+        preview.configure(image="")
+        preview.image = None
         approve.config(state="disabled")
         def act():
             changed = desktop.execute(action, ctx, lambda: session.generation != g)
             events.put(("done", g, "Pixels changed. Verify manually." if changed else "No visible change. Check manually."))
         launch(g, act)
 
+    def show_point(ctx, action):
+        import io
+        from PIL import Image, ImageDraw, ImageTk
+        with Image.open(io.BytesIO(ctx.png)) as image:
+            x, y = action.x, action.y
+            crop = image.crop((x-160, y-54, x+160, y+54))
+        draw = ImageDraw.Draw(crop)
+        for radius, color in [(13, "white"), (10, "#ef234b")]:
+            draw.ellipse((160-radius, 54-radius, 160+radius, 54+radius), outline=color, width=3)
+        preview.image = ImageTk.PhotoImage(crop)
+        preview.configure(image=preview.image)
+
+    def sound(listen):
+        stop()
+        g = session.generation
+        text = None if listen else output.get("1.0", "end").strip()
+        if text == "":
+            status.set("Ask for an answer first.")
+            return
+        status.set("Listening for one phrase…" if listen else "Speaking…")
+        def worker():
+            try:
+                result = voice.turn(text, lambda: session.generation != g)
+                if listen and result:
+                    events.put(("dictation", g, result))
+                else:
+                    events.put(("done", g, "No phrase recognized" if listen else "Speech finished"))
+            except Exception:
+                events.put(("done", g, "SAPI unavailable. Use Win+H in Instruction."))
+        threading.Thread(target=worker, daemon=True).start()
+
     def poll():
         nonlocal pending
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "dictation":
+                instruction.set(data)
+                status.set("Review transcription before Ask.")
                 continue
             if kind == "tick":
                 status.set(data)
@@ -175,6 +218,8 @@ def main():
                 reply, action, ctx = data
                 display(reply)
                 if action and session.propose(g, action, ctx):
+                    if action.kind == "click":
+                        show_point(ctx, action)
                     pending = action, ctx
                     approve.config(state="normal")
                     status.set("Review one proposed edit within 30 seconds.")
@@ -194,7 +239,9 @@ def main():
                    command=protocol_changed).pack(side="left")
     approve = tk.Button(controls, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="left")
-    tk.Button(controls, text="Dictate (Win+H)", command=lambda: entry.focus_set()).pack(side="left")
+    tk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
+    tk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
+    tk.Label(audio, text="Voice clears pending edits").pack(side="left")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
     root.mainloop()

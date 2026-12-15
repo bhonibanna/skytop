@@ -27,3 +27,9 @@ Native control uses focused child HWNDs and bounded window messages, with no glo
 Watch samples the same focused Notepad window one second after each iteration. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact bar shows a short excerpt. Stop invalidates late replies, but an in-flight HTTP request can continue until completion or socket timeout. Focus is checked at sampling and transport boundaries. A switch away and back between checks can go unnoticed.
 
 Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Providers require a vision model capable of the JSON plan format.
+
+## Voice and preview
+
+Listen starts Windows shared SAPI recognition for one phrase (up to 12 seconds). Install a compatible Windows speech language and enable microphone access. Windows speech settings apply. Review the instruction manually. Win+H in the field is a fallback. Read answer speaks literal text. Listen interrupts playback and both voice buttons discard edit permissions. Stop requests cancellation. This is manual interruption, without always-on listening or acoustic echo cancellation.
+
+Click suggestions include a local 320 × 108 pixel crop with a ring around the requested pixel. Black padding can appear at window edges. The preview never enters the outgoing image. Check the location before Review edit. There is no system-wide drawing surface.
