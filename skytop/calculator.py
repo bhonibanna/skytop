@@ -82,9 +82,12 @@ def resolve(key):
     return Proposal(target, key, runtime, display), button
 
 
-def invoke(button):
+def invoke(button, permitted=lambda: True):
     from comtypes.gen.UIAutomationClient import IUIAutomationInvokePattern
-    button.GetCurrentPattern(10000).QueryInterface(IUIAutomationInvokePattern).Invoke()
+    pattern = button.GetCurrentPattern(10000).QueryInterface(IUIAutomationInvokePattern)
+    if not permitted():
+        raise InterruptedError()
+    pattern.Invoke()
 
 
 def execute(proposal, cancelled):
@@ -95,7 +98,11 @@ def execute(proposal, cancelled):
     if (current != proposal or target_window() != proposal.target
             or stamp != desktop.last_input() or cancelled()):
         raise InterruptedError()
-    invoke(button)
+    def permitted():
+        return (not cancelled() and target_window() == proposal.target
+                and desktop.last_input() == stamp and not cancelled())
+
+    invoke(button, permitted)
     # An operator can leave the displayed number unchanged. Never retry.
     for _ in range(5):
         time.sleep(.08)

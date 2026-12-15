@@ -28,7 +28,8 @@ class CalculatorTests(TestCase):
 
     def test_no_repeat(self):
         self.assertFalse(calc.execute(self.proposal, lambda: False))
-        self.invoke.assert_called_once_with(self.button)
+        self.invoke.assert_called_once()
+        self.assertIs(self.invoke.call_args.args[0], self.button)
 
     def test_changed_display(self):
         self.resolve.side_effect = [(self.proposal, self.button),
