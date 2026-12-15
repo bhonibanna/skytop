@@ -15,7 +15,10 @@ def serve(pipe):
                 elif live:
                     def progress(text, first):
                         pipe.send(("partial", (text, first)))
-                    value = model.describe(*config, frame, native, lambda: False, progress)
+                    if live == "plan":
+                        value = model.stream_plan(*config, frame, native, progress)
+                    else:
+                        value = model.describe(*config, frame, native, lambda: False, progress)
                 else:
                     value = model.ask(*config, frame.png, frame.width, frame.height, native)
                 pipe.send(("result", value))
@@ -52,7 +55,7 @@ class Transport:
     def __exit__(self, *_):
         self.close()
 
-    def query(self, config, frame, native, cancelled, progress=None, timeout=35, *, proposal=None):
+    def query(self, config, frame, native, cancelled, progress=None, timeout=35, *, proposal=None, plan=False):
         deadline = time.monotonic() + timeout
 
         def check():
@@ -63,6 +66,10 @@ class Transport:
 
         check()
         mode = progress is not None
+        if plan:
+            if progress is None or proposal is not None:
+                raise ValueError("Missing structured stream handler")
+            mode = "plan"
         if proposal is not None:
             if progress is not None or frame is not None:
                 raise ValueError("Advisory review accepts text only")

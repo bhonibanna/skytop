@@ -233,6 +233,7 @@ def main():
 
     native = tk.BooleanVar()
     narrate = tk.BooleanVar()
+    stream_ask = tk.BooleanVar(value=True)
 
     def calculator_button():
         stop()
@@ -373,12 +374,14 @@ def main():
                                    f"{endpoint} using {selected}? Usage charges may apply. "
                                    "No screen capture or microphone.", default="no"):
             return
+        streaming = stream_ask.get()
         activity.set("Test image")
         status.set("Testing provider with a synthetic image…")
         def worker():
             try:
                 key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
-                report = diagnostics.check(endpoint, selected, key, protocol, lambda: session.generation != g)
+                report = diagnostics.check(endpoint, selected, key, protocol,
+                                           lambda: session.generation != g, streaming=streaming)
             except Exception as exc:
                 report = "Provider check failed. " + type(exc).__name__
             events.put(("done", g, report))
@@ -397,6 +400,7 @@ def main():
             return
         protocol = native.get()
         spoken = live and narrate.get()
+        streaming = stream_ask.get()
         reviewer = "" if live else advisor.get().strip()
         settings = (endpoint, selected, prompt, protocol, reviewer)
         if previous and previous.settings != settings:
@@ -455,7 +459,13 @@ def main():
                     events.put(("done", g, f"Watch ended after {count} requests."))
                 else:
                     ctx = desktop.capture(target)
-                    reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                    if streaming:
+                        def draft(text, _):
+                            events.put(("draft", g, text))
+                        reply, action = transport.query(config, ctx, protocol, lambda: not valid(),
+                                                        draft, plan=True)
+                    else:
+                        reply, action = transport.query(config, ctx, protocol, lambda: not valid())
                     if action and not guide.permits(action):
                         events.put(("done", g, "Repeated edit blocked. Verify the document manually."))
                         return
@@ -578,6 +588,13 @@ def main():
                 activity.set("Watch • muted")
                 status.set("Windows speech unavailable. Watch is still active.")
                 continue
+            if kind == "draft":
+                status.set("Draft answer  •  Awaiting validation")
+                if not live_text.winfo_manager():
+                    live_text.pack(fill="both", expand=True)
+                    root.geometry(f"{min(width, int(510*scale))}x{int(188*scale)}")
+                render(live_text, data, follow=True)
+                continue
             if kind == "stream":
                 status.set("Notepad  •  Reading a change…")
                 render(live_text, data, follow=True)
@@ -663,6 +680,7 @@ def main():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(row, text="Native Ollama", variable=native,
                    command=protocol_changed).pack(side="left")
+    ttk.Checkbutton(row, text="Stream Ask", variable=stream_ask).pack(side="left", padx=4)
     approve = ttk.Button(controls, width=12, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="right")
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")

@@ -115,3 +115,5 @@ When available, Ctrl+Alt+Space brings Skytop forward and focuses Instruction. It
 ### Spoken Watch
 
 Enable **Speak Watch** before confirming Watch to hear completed descriptions through Windows speech. The setting starts off. It never enables the microphone. Repeated answers are skipped, and a newer completed answer can interrupt an older one. Stop or the end of the sharing session cuts playback, including any unfinished final sentence. Use headphones for private information.
+
+**Stream Ask** is enabled by default. When the provider returns the reply field first, the dock shows the provisional text while the rest of the plan arrives. Only a complete, validated plan can enable Review edit. The optional second model and one-use consent are still required when configured. Disable Stream Ask if the provider needs non-streaming JSON. Test model uses the selected Ask mode. No request is retried automatically.

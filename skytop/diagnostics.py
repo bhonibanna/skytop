@@ -17,15 +17,18 @@ def card():
     return SimpleNamespace(width=320, height=160, png=data.getvalue()), f"{left} {right}"
 
 
-def check(endpoint, selected, key, native, cancelled):
+def check(endpoint, selected, key, native, cancelled, *, streaming=False):
     frame, expected = card()
     prompt = ("Name the left and right halves of this image using only two color words "
               "in order, separated by one space. Choose from red blue yellow green black white.")
     config = endpoint, selected, key
     samples = []
     with Transport() as transport:
-        answer, action = transport.query((*config, prompt + " Put the words in reply and set action to null."),
-                                         frame, native, cancelled)
+        plan = (*config, prompt + " Put the words in reply and set action to null.")
+        if streaming:
+            answer, action = transport.query(plan, frame, native, cancelled, lambda *_: None, plan=True)
+        else:
+            answer, action = transport.query(plan, frame, native, cancelled)
         if action is not None or answer.strip().lower() != expected:
             return "Vision or structured answer failed. Check the model."
         if cancelled():
