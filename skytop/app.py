@@ -6,7 +6,7 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 from .core import Session
 from .transport import Transport
@@ -29,7 +29,16 @@ def main():
     desktop.setup()
     root = tk.Tk()
     root.title("Skytop • Windows preview")
-    root.geometry("600x610")
+    root.configure(bg="#f5f7fb")
+    root.option_add("*Font", "{Segoe UI} 10")
+    root.option_add("*Label.Background", "#f5f7fb")
+    root.option_add("*Frame.Background", "#f5f7fb")
+    root.option_add("*Label.Foreground", "#172437")
+    scale = max(1, root.winfo_fpixels("1i") / 96)
+    width = min(int(640*scale), root.winfo_screenwidth()-40)
+    height = min(int(670*scale), root.winfo_screenheight()-80)
+    expanded = f"{width}x{height}"
+    root.geometry(expanded)
     session = Session()
     events = queue.Queue()
     ready = queue.Queue()
@@ -44,13 +53,16 @@ def main():
     bar.pack(fill="x", padx=8, pady=6)
     panel = tk.Frame(root)
     panel.pack(fill="both", expand=True, padx=12)
+    tk.Label(panel, text="Skytop", font=("Segoe UI", 17, "bold")).pack(anchor="w")
+    tk.Label(panel, text="Ask or Watch in Notepad   •   Inspect Paint or Calculator read-only",
+             fg="#425774").pack(anchor="w", pady=(0, 6))
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
     name = tk.StringVar()
     instruction = tk.StringVar()
     advisor = tk.StringVar()
     for label, var in [("Endpoint", base), ("Vision model", name), ("Optional review model on same endpoint", advisor), ("Instruction", instruction)]:
         tk.Label(panel, text=label).pack(anchor="w")
-        entry = tk.Entry(panel, textvariable=var)
+        entry = ttk.Entry(panel, textvariable=var)
         entry.pack(fill="x", pady=4)
     controls = tk.Frame(panel)
     controls.pack(fill="x", pady=6)
@@ -58,7 +70,9 @@ def main():
     audio.pack(fill="x")
     preview = tk.Label(panel)
     preview.pack()
-    output = tk.Text(panel, wrap="word", state="disabled")
+    tk.Label(panel, text="Assistant response", fg="#425774").pack(anchor="w")
+    output = tk.Text(panel, wrap="word", state="disabled", padx=10, pady=8, relief="flat",
+                     background="#ffffff", foreground="#172437", height=5)
     output.pack(fill="both", expand=True, pady=8)
     pending = None
 
@@ -71,10 +85,10 @@ def main():
     def compact(active):
         if active:
             panel.pack_forget()
-            root.geometry("460x82")
+            root.geometry(f"{min(width, int(530*scale))}x{int(108*scale)}")
         else:
             panel.pack(fill="both", expand=True, padx=12)
-            root.geometry("600x610")
+            root.geometry(expanded)
         root.attributes("-topmost", active)
         root.deiconify()
 
@@ -393,22 +407,26 @@ def main():
                 status.set(data)
         root.after(50, poll)
 
-    tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white").pack(side="left")
-    tk.Label(bar, textvariable=status, wraplength=290).pack(side="left")
-    tk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
-    tk.Button(controls, text="Test model", command=check_provider).pack(side="left")
-    tk.Button(controls, text="Ask", command=ask).pack(side="left")
-    tk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left")
+    tk.Button(bar, text="STOP  Ctrl+Alt+Esc", command=stop, bg="#a51d36", fg="white",
+              relief="flat", padx=10, pady=7, takefocus=True).pack(side="left", padx=(0, 10))
+    tk.Label(bar, textvariable=status, wraplength=int(300*scale)).pack(side="left")
+    ttk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
+    ttk.Button(controls, text="Test model", command=check_provider).pack(side="left")
+    ttk.Button(controls, width=6, text="Ask", command=ask).pack(side="left")
+    ttk.Button(controls, width=7, text="Watch", command=lambda: ask(True)).pack(side="left")
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
-    tk.Checkbutton(controls, text="Native Ollama", variable=native,
+    ttk.Checkbutton(controls, text="Native Ollama", variable=native,
                    command=protocol_changed).pack(side="left")
-    approve = tk.Button(controls, text="Review edit", command=run_action, state="disabled")
+    approve = ttk.Button(controls, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="left")
-    tk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
-    tk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
-    tk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
+    ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
+    ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
+    ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
     tk.Label(audio, text="Voice clears pending edits").pack(side="left")
+    root.bind("<Escape>", lambda _: stop())
+    entry.bind("<Control-Return>", lambda _: ask() if panel.winfo_manager() else None)
+    entry.focus_set()
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
     root.mainloop()

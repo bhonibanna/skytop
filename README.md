@@ -79,3 +79,5 @@ Build the native DLL and use **Inspect** with Paint or Calculator. Select the ta
 This path always uses WGC. A packaged application hosted in a separate process, unsupported Windows build, unsupported GPU or mismatch in window dimensions can prevent inspection. Process names are not digital signatures. Other visible content in the window may be sensitive even if the focused element is safe.
 
 Editor actions also check the Windows last-input timestamp during execution. Even keyboard activity or a mouse that moves back to its original position can invalidate the action. Skytop never reads keystrokes from that timestamp. Typing binds the reviewed insertion offset to the frame, and a failed mouse-down still attempts to release on the same control.
+
+Keyboard navigation uses Tab through the controls, Ctrl+Enter in Instruction to open the Ask consent prompt, Escape in the main window to stop, and Ctrl+Alt+Esc as the global stop shortcut. Windows CI launches the Tk main loop, checks the initial approval state, invokes Stop and closes the app without requesting a real screenshot or microphone.
