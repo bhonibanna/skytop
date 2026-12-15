@@ -12,3 +12,27 @@ Both root LICENSE files contain Apache 2.0. Future source imports require preser
 ## Trust boundaries
 
 Treat pixels and model text as untrusted. Bind consent to a window and endpoint. Separate observation from permission to act. Reject stale geometry, focus, input takeover and expired proposals. Stop invalidates generations. Never infer successful task completion from a pixel change. Keep Windows tests and installer review as release gates.
+
+## Revised decision after Freefall review
+
+Choose **Freefall** as the primary architectural foundation for the agent and future Windows backend. Keep the Skytop UI, transport adapters and narrow approval boundary during migration. This supersedes the earlier two-project ranking. This is a source assessment, without head-to-head runtime data. The linked X post could not be retrieved and supplied no evidence for this decision.
+
+| Criterion | Freefall | iCode Dive | Open Skydive |
+| --- | --- | --- | --- |
+| Windows fit | Rust WGC, UI Automation, hooks and separate Python brain. Headless Drive blocked | Go GDI bridge and observation-bound tools are useful for simple guarded steps | Electron screen thumbnails and explicit primary-display targeting in the audited path |
+| Responsiveness | Incremental parsing, concurrent assessments, live voice and activity-paced frames | AudioWorklet capture in desktop/src/renderer/voice/voiceController.ts and settle plus reobserve in tools | desktop/duplex.mjs cancels previews and src/session.mjs handles takeover and review |
+| Integration cost | Python timing and planning components fit this host. Rust client needs consent UI and IPC review | Go and Electron introduce two new runtimes | Electron and native speech dependencies need separate deployment review |
+| Reuse | MIT with full notice | Apache 2.0 reference | Apache 2.0 reference |
+
+### Freefall source trace
+
+Reviewed [e927745](https://github.com/walidboulanouar/freefall/tree/e92774592e0f7502c630040acdf3fe2df6da1872). Paths below are relative to that tree.
+
+* **Planning.** src/freefall/brain/loop.py feeds a parser with stream chunks, launches assessment tasks, queues commands and awaits verdicts in dispatch order. Repeated actions can be denied and a watch task can replan. Parallelize read-only work first. No partial command should acquire Skytop input authority.
+* **Two model roles.** src/freefall/decide/structured.py validates question names, options and score ranges. The loop bounds decision calls at eight seconds. src/freefall/audio/voice.py batches addressedness and intent completeness for partial speech with a five-second decision timeout. Distinct roles do not guarantee separate weights or a latency win. A fast decision is advisory only. Keep permission deterministic and avoid speculative edits on partial speech.
+* **Duplex.** src/freefall/live/agent.py manages a bounded 500-item audio queue, tool cancellation and activity-dependent, change-gated screenshots. live/openai.py resamples PCM to 24 kHz and requests server VAD interruption over a persistent socket. These are separate from the partial/final STT pipeline. Headless Windows support for every voice path was not established. Measure queue age and actual audible stop separately.
+* **Windows.** clients/windows/src/lib.rs builds real or fake backends. win/capture.rs keeps Direct3D frame pools and Windows Graphics Capture sessions, including targeted capture without a whole-display fallback. Full screen is the default upstream. Prefer explicit window selection. win/ax.rs bounds traversal depth and propagates password ancestry. UIA filtering alone cannot redact pixels. win/input.rs and win/monitor.rs separate synthetic input and user events. Low-level hooks run on their own message loop. Elevated apps can interfere with interruption.
+* **Safety.** clients/core/src/session.rs starts without Drive consent and denies confirmations by default. safety.rs checks mode and tracks the kill switch. runner.rs explicitly rejects Drive pending consent and real Windows review. Do not remove that restriction. Require per-edit review in Skytop, target identity, a fresh frame and live stop control even with an upstream backend.
+* **Distribution.** clients/windows/packaging/build-msi.ps1 checks a supplied Python archive digest and installs wheels. It does not sign the MSI. pyproject.toml includes a substantially larger dependency set including Pydantic and websockets. No installer, model weights, microphone code or Rust binaries imported. Full dependency and security reviews remain open.
+
+First reuse the isolated session clock, then validate streamed responses under cancellation. Before replacing the sandbox, test WGC and UIA in read-only mode on Windows, with process-bound IPC, private capture, explicit input permission and simulated disconnects. Require measured improvement in time to first usable answer, cancellation latency and correct-target rate before expanding scope.
