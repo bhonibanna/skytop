@@ -44,3 +44,5 @@ The separate EDIT_RESULT probe runs only on a disposable GitHub-hosted Windows w
 Native button coverage uses an owned Win32 button with ID 107, resolves it using the same UIA search and ancestry checks, refuses a cancelled invocation and checks for exactly one WM_COMMAND after the approved test. This verifies the UIA mechanisms independently from Microsoft Calculator package and layout compatibility.
 
 `python -m benchmarks.sapi` directs a fixed synthetic sentence to a memory stream and checks that a second utterance can be purged. SAPI_RESULT measures internal queue timing, which excludes microphone, hardware playback, VAD and acoustic echo. The provider round-trip tests decode synthetic colors via local HTTP only. Live model accuracy and provider latency still require separate testing.
+
+- [ ] Time handoff from stable focus to capture after Ask. Test transient Alt+Tab targets, changing input, eight-second timeout, wrong editor, global Stop during handoff and returning to the approved target. No capture before the stable interval.

@@ -114,18 +114,24 @@ def main():
 
     root.bind("<Unmap>", stop_if_hidden)
 
-    def launch(g, job):
+    def launch(g, job, probe=desktop.identify, expected=None):
         compact(True)
         activity.set("Waiting")
-        status.set("Focus the Notepad editor within 3 seconds. Keep the mouse still.")
+        status.set("Focus Notepad and pause briefly.")
         def worker():
             try:
-                time.sleep(3)
+                try:
+                    focused = desktop.await_focus(probe, lambda: session.generation != g, expected)
+                except TimeoutError:
+                    events.put(("done", g, "No matching window settled within 8 seconds. Try again."))
+                    return
                 if session.generation == g:
                     import pythoncom
                     pythoncom.CoInitialize()
                     try:
-                        job()
+                        if probe() != focused or session.generation != g:
+                            raise InterruptedError()
+                        job(focused)
                     finally:
                         from .accessibility import clear_client
                         clear_client()
@@ -145,15 +151,18 @@ def main():
             status.set(str(exc))
             return
         if not messagebox.askokcancel("Local Calculator command",
-                f"Focus Microsoft Calculator within 3 seconds to locate {key}. "
+                f"Focus Microsoft Calculator and pause briefly to locate {key}. "
                 "No image or network request. Confirm separately before pressing.", default="cancel"):
             return
 
-        def inspect_button():
+        def inspect_button(focused):
             proposal, _ = calculator.resolve(key)
-            events.put(("calculator", g, proposal))
-        launch(g, inspect_button)
-        status.set("Focus Calculator within 3 seconds.")
+            if proposal.target == focused:
+                events.put(("calculator", g, proposal))
+            else:
+                raise InterruptedError()
+        launch(g, inspect_button, calculator.target_window)
+        status.set("Focus Calculator and pause briefly.")
 
     def confirm_button(g, proposal):
         compact(False)
@@ -163,7 +172,7 @@ def main():
         if not messagebox.askyesno("Press one Calculator button",
                 f"Press {proposal.key!r} once in Microsoft Calculator?\n"
                 f"Expression: {proposal.expression or '(empty)'}\nCurrent display: {proposal.display}\n"
-                "Return to the same Calculator within 3 seconds after confirming.",
+                "Return to the same Calculator and pause briefly after confirming.",
                 default="no"):
             stop()
             return
@@ -172,13 +181,13 @@ def main():
             status.set("Calculator approval expired.")
             return
 
-        def press():
+        def press(focused):
             events.put(("activity", g, "Calculator"))
             changed = calculator.execute(proposal, lambda: session.generation != g)
             events.put(("done", g, "Display changed. Verify the result." if changed else
                         "Display unchanged. Check Calculator before continuing."))
-        launch(g, press)
-        status.set("Refocus Calculator within 3 seconds. Keep your hands still.")
+        launch(g, press, calculator.target_window, proposal.target)
+        status.set("Refocus Calculator and pause briefly. Pause input.")
 
     def inspect_once():
         stop()
@@ -193,18 +202,18 @@ def main():
             status.set("Enter an endpoint, model and instruction.")
             return
         if not messagebox.askokcancel("Local preview",
-                "Focus Paint or Calculator in 3 seconds. The client area will be captured "
+                "Focus Paint or Calculator and pause briefly. The client area will be captured "
                 "locally. You can review it before sharing. Requires native capture.", default="cancel"):
             return
         limit = (max(100, min(1000, root.winfo_screenwidth()-120)),
                  max(100, min(650, root.winfo_screenheight()-320)))
 
-        def snapshot():
+        def snapshot(focused):
             events.put(("activity", g, "Local capture"))
-            frame = inspect_window.capture(limit, lambda: session.generation != g)
+            frame = inspect_window.capture(limit, lambda: session.generation != g, expected=focused)
             events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol)))
-        launch(g, snapshot)
-        status.set("Focus Paint or Calculator within 3 seconds.")
+        launch(g, snapshot, inspect_window.identify)
+        status.set("Focus Paint or Calculator and pause briefly.")
 
     def inspect_preview(g, data):
         import io
@@ -308,12 +317,11 @@ def main():
         scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
         verification = ("Have you verified that the last edit was correct? Continue with the "
                         "same goal and completed edit kinds. " if previous else "")
-        if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} Include only disposable data.", default="no"):
+        if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} The first stable Notepad editor you focus within 8 seconds will be shared. Use disposable data.", default="no"):
             return
 
-        def observe():
+        def observe(target):
             events.put(("activity", g, "Watch on" if live else "Sharing"))
-            target = desktop.identify()
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
             def valid():
@@ -356,7 +364,7 @@ def main():
                             return
                     events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
-        launch(g, observe)
+        launch(g, observe, expected=previous.target if previous else None)
 
     def run_action():
         nonlocal pending
@@ -373,7 +381,7 @@ def main():
         detail = (f"Insert exactly {len(action.text)} characters at editor offset {ctx.insertion}:\n{action.text!r}"
                   if action.kind == "type" else
                   f"Click editor pixel ({action.x}, {action.y}) shown in the preview.")
-        if not messagebox.askyesno("Confirm one Notepad edit", f"Notepad window {ctx.target.hwnd}\n{detail}\nPlace the caret without selecting text. Allow once?", default="no"):
+        if not messagebox.askyesno("Confirm one Notepad edit", f"Notepad window {ctx.target.hwnd}\n{detail}\nPlace the caret without selecting text. Allow once on refocus?", default="no"):
             stop()
             return
         if session.consume(g) != (action, ctx):
@@ -384,11 +392,11 @@ def main():
         preview.configure(image="")
         preview.image = None
         approve.config(state="disabled")
-        def act():
+        def act(focused):
             events.put(("activity", g, "Editing"))
             changed = desktop.execute(action, ctx, lambda: session.generation != g)
             events.put(("acted", g, (changed, guide.advance(action, changed))))
-        launch(g, act)
+        launch(g, act, expected=ctx.target)
 
     def show_point(ctx, action):
         import io

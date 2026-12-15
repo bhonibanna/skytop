@@ -213,3 +213,30 @@ def execute(action, context, cancelled):
     time.sleep(.15)
     guard()
     return capture(target) != context
+
+
+def await_focus(probe, cancelled, expected=None, *, clock=time.monotonic, sleep=time.sleep,
+                activity=last_input, timeout=8.0, settle=.30):
+    """Bind only after the same target and input timestamp have settled."""
+    deadline = clock() + timeout
+    candidate = None
+    since = None
+    while clock() < deadline:
+        if cancelled():
+            raise InterruptedError()
+        try:
+            target = probe()
+            stamp = activity()
+        except (RuntimeError, OSError):
+            candidate = None
+        else:
+            if target is None or (expected is not None and target != expected):
+                candidate = None
+            elif candidate != (target, stamp):
+                candidate, since = (target, stamp), clock()
+            elif clock() - since >= settle:
+                if cancelled() or clock() >= deadline:
+                    raise InterruptedError()
+                return target
+        sleep(.04)
+    raise TimeoutError("No stable target")

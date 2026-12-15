@@ -29,8 +29,10 @@ def identify():
     return APPS[name], desktop.Target(hwnd, pid, desktop.client_bounds(gui, hwnd), hwnd)
 
 
-def capture(limit, cancelled):
+def capture(limit, cancelled, expected=None):
     app, target = identify()
+    if expected is not None and (app, target) != expected:
+        raise InterruptedError()
     accessibility.check(target)
     if cancelled() or identify() != (app, target):
         raise InterruptedError()
