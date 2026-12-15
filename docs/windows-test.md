@@ -16,3 +16,5 @@ CI exercises a blank owned Tk surface on Windows. It checks client-area dimensio
 - [ ] Inspect the focused UIA ancestry on classic and modern Notepad. Verify denial before capture on password, disabled, cross-process and missing editor nodes. Repeat after changing focus mid-capture. CI initializes the native UIA walker and uses simulated ancestry for policy coverage.
 
 - [ ] Verify insertion in both supported Notepad variants. Confirm a nonempty selection, manual caret movement and a rejected character stop further typing. CI uses a hidden standard EDIT control for WM_CHAR and EM_GETSEL. It does not validate modern Notepad RichEdit behavior.
+
+- [ ] Test the optional reviewer with a distinct model, denied verdict, malformed reply, unavailable model and a focus switch between planning and review. No failed or partial review should expose an enabled approval button.

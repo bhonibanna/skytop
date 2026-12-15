@@ -29,7 +29,7 @@ def main():
     desktop.setup()
     root = tk.Tk()
     root.title("Skytop • Notepad sandbox")
-    root.geometry("560x530")
+    root.geometry("600x610")
     session = Session()
     events = queue.Queue()
     ready = queue.Queue()
@@ -47,7 +47,8 @@ def main():
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
     name = tk.StringVar()
     instruction = tk.StringVar()
-    for label, var in [("Endpoint", base), ("Vision model", name), ("Instruction", instruction)]:
+    advisor = tk.StringVar()
+    for label, var in [("Endpoint", base), ("Vision model", name), ("Optional review model on same endpoint", advisor), ("Instruction", instruction)]:
         tk.Label(panel, text=label).pack(anchor="w")
         entry = tk.Entry(panel, textvariable=var)
         entry.pack(fill="x", pady=4)
@@ -73,7 +74,7 @@ def main():
             root.geometry("460x82")
         else:
             panel.pack(fill="both", expand=True, padx=12)
-            root.geometry("560x530")
+            root.geometry("600x610")
         root.attributes("-topmost", active)
         root.deiconify()
 
@@ -126,8 +127,14 @@ def main():
             status.set(str(exc))
             return
         protocol = native.get()
+        reviewer = "" if live else advisor.get().strip()
+        if reviewer and reviewer == selected:
+            status.set("Choose a distinct review model or clear it.")
+            return
+        review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
+                         if reviewer else "")
         scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
-        if not messagebox.askyesno("Share Notepad", f"Send {scope} and instruction to {endpoint} using {selected}? Include only disposable data.", default="no"):
+        if not messagebox.askyesno("Share Notepad", f"Send {scope} and instruction to {endpoint} using {selected}?{review_notice} Include only disposable data.", default="no"):
             return
 
         def observe():
@@ -154,7 +161,16 @@ def main():
                 else:
                     ctx = desktop.capture(target)
                     reply, action = transport.query(config, ctx, protocol, lambda: not valid())
+                    if action and reviewer:
+                        events.put(("tick", g, "Checking proposed edit with review model…"))
+                        allowed = transport.query((endpoint, reviewer, key, prompt), None,
+                                                  protocol, lambda: not valid(),
+                                                  proposal=action, timeout=10)
+                        if allowed is not True:
+                            events.put(("done", g, "Review model declined. No edit available."))
+                            return
                     events.put(("plan", g, (reply, action, ctx)))
+        display("")
         launch(g, observe)
 
     def run_action():
@@ -210,6 +226,11 @@ def main():
                 events.put(("done", g, "SAPI unavailable. Use Win+H in Instruction."))
         threading.Thread(target=worker, daemon=True).start()
 
+    def expire(g, proposal):
+        if session.generation == g and pending is proposal:
+            stop()
+            status.set("Edit permission expired. Ask again.")
+
     def poll():
         nonlocal pending
         while not events.empty():
@@ -239,6 +260,7 @@ def main():
                     if action.kind == "click":
                         show_point(ctx, action)
                     pending = action, ctx
+                    root.after(30000, expire, g, pending)
                     approve.config(state="normal")
                     status.set("Review one proposed edit within 30 seconds.")
                 else:

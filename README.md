@@ -63,3 +63,7 @@ python -m pip download --require-hashes --only-binary=:all: -r windows.lock -d w
 ```
 
 Use a fresh folder for every build. The script refuses existing destinations and runs a smoke check before creating the launcher. To roll back, close Skytop and start the previous folder's launcher. Keep the base Python installation in place. This is an unsigned developer installation. The lock pins the three x64 wheels observed in Windows CI. It does not attest to the safety of the original packages, the Python runtime or the compiler.
+
+## Optional second model
+
+Enter a different model ID in the review field. Ask sends a second request only when the planner proposes an action. The same endpoint receives the instruction and proposed edit as text, without an additional image. An exact allow_review verdict permits the ordinary human confirmation dialog. Denial, timeout, malformed responses or provider failure block the edit. Watch bypasses both action planning and advisory review. This can add latency and cost. It is not an independent security boundary, and model aliases can refer to identical weights.

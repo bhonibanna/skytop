@@ -1,7 +1,7 @@
 """Isolate blocking DNS, TLS and response reads in a disposable worker."""
 from multiprocessing import get_context
 import time
-from . import model
+from . import model, review
 
 
 def serve(pipe):
@@ -9,7 +9,10 @@ def serve(pipe):
         while True:
             native, config, frame, live = pipe.recv()
             try:
-                if live:
+                if isinstance(live, tuple):
+                    proposal, = live
+                    value = review.review(*config, proposal, native)
+                elif live:
                     def progress(text, first):
                         pipe.send(("partial", (text, first)))
                     value = model.describe(*config, frame, native, lambda: False, progress)
@@ -49,7 +52,7 @@ class Transport:
     def __exit__(self, *_):
         self.close()
 
-    def query(self, config, frame, native, cancelled, progress=None, timeout=35):
+    def query(self, config, frame, native, cancelled, progress=None, timeout=35, *, proposal=None):
         deadline = time.monotonic() + timeout
 
         def check():
@@ -59,7 +62,12 @@ class Transport:
                 raise TimeoutError()
 
         check()
-        self.pipe.send((native, config, frame, progress is not None))
+        mode = progress is not None
+        if proposal is not None:
+            if progress is not None or frame is not None:
+                raise ValueError("Advisory review accepts text only")
+            mode = (proposal,)
+        self.pipe.send((native, config, frame, mode))
         while True:
             check()
             if not self.pipe.poll(.04):
