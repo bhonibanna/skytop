@@ -207,18 +207,27 @@ def main():
         preview.image = ImageTk.PhotoImage(crop)
         preview.configure(image=preview.image)
 
-    def sound(listen):
+    def sound(listen, duplex=False):
         stop()
         g = session.generation
         text = None if listen else output.get("1.0", "end").strip()
         if text == "":
             status.set("Ask for an answer first.")
             return
-        status.set("Listening for one phrase…" if listen else "Speaking…")
+        if duplex and not messagebox.askokcancel(
+                "Microphone during playback",
+                "Use headphones. Enable Windows speech recognition while reading for up to "
+                "60 seconds? Speaking interrupts playback and fills Instruction for review.",
+                default="cancel"):
+            return
+        status.set("Mic on • Speak to interrupt" if duplex else
+                   "Mic on • Listening for one phrase…" if listen else "Speaking…")
         def worker():
             try:
-                result = voice.turn(text, lambda: session.generation != g)
-                if listen and result:
+                def partial(words):
+                    events.put(("tick", g, "Mic on • " + words[:70]))
+                result = voice.turn(text, lambda: session.generation != g, duplex, partial)
+                if (listen or duplex) and result:
                     events.put(("dictation", g, result))
                 else:
                     events.put(("done", g, "No phrase recognized" if listen else "Speech finished"))
@@ -281,6 +290,7 @@ def main():
     approve.pack(side="left")
     tk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     tk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
+    tk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
     tk.Label(audio, text="Voice clears pending edits").pack(side="left")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)

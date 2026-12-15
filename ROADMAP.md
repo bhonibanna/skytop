@@ -43,7 +43,7 @@ The branch name identifies the development line. The end goal is a maintained pr
 | Windows base | Python pins, CI matrix and owned-window smoke test | Hash-locked clean build and repeatable installation |
 | Perception and control | Notepad client capture, UIA focus ancestry, guarded input, focus and pointer checks | WGC, validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
 | Agent | Two wire formats, bounded read-only streaming and one-edit consent | Validate worker termination on Windows, model capability negotiation, benchmark advisory model, verified recovery and multi-step planning |
-| Voice | One-turn SAPI and manual interruption | Duplex audio, VAD, echo handling, automatic barge-in, microphone privacy and measured stop latency |
+| Voice | One-turn SAPI, partial transcription and optional voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
 | UX | Compact stop panel and local click crop | Accessible onboarding, clear sharing indicator, keyboard navigation and click-through annotation overlay |
 | Performance | Synthetic transport fixture | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
 | Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |

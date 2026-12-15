@@ -18,3 +18,5 @@ CI exercises a blank owned Tk surface on Windows. It checks client-area dimensio
 - [ ] Verify insertion in both supported Notepad variants. Confirm a nonempty selection, manual caret movement and a rejected character stop further typing. CI uses a hidden standard EDIT control for WM_CHAR and EM_GETSEL. It does not validate modern Notepad RichEdit behavior.
 
 - [ ] Test the optional reviewer with a distinct model, denied verdict, malformed reply, unavailable model and a focus switch between planning and review. No failed or partial review should expose an enabled approval button.
+
+- [ ] Test Read + listen with a headset, speakers, unavailable microphone and incompatible recognition language. Measure time from audible speech onset to playback silence. Confirm partial hypotheses never submit an instruction or approve an edit. Test Stop during recognition and startup.

@@ -30,7 +30,7 @@ Select Native Ollama for its /api/chat image format and enter a server root with
 
 ## Voice and preview
 
-Listen starts Windows shared SAPI recognition for one phrase (up to 12 seconds). Install a compatible Windows speech language and enable microphone access. Windows speech settings apply. Review the instruction manually. Win+H in the field is a fallback. Read answer speaks literal text. Listen interrupts playback and both voice buttons discard edit permissions. Stop requests cancellation. This is manual interruption, without always-on listening or acoustic echo cancellation.
+Listen starts Windows shared SAPI recognition for one phrase (up to 12 seconds). Install a compatible Windows speech language and enable microphone access. Windows speech settings apply. Review the instruction manually. Win+H in the field is a fallback. Read answer speaks literal text. Listen interrupts playback and both voice buttons discard edit permissions. Stop requests cancellation. Read + listen separately requests microphone consent during playback. It purges speech on a SAPI phrase event and collects one final phrase for review. Partial speech appears in status only. Use headphones to avoid feedback. No echo cancellation or always-on listening. The listening window is limited to 60 seconds, including up to 12 seconds to finish an interruption. Stop is still available independently.
 
 Click suggestions include a local 320 × 108 pixel crop with a ring around the requested pixel. Black padding can appear at window edges. The preview never enters the outgoing image. Check the location before Review edit. There is no system-wide drawing surface.
 
