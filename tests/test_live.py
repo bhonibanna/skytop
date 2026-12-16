@@ -56,3 +56,41 @@ class Live(unittest.TestCase):
         live.connect(view, "A", "gemini-test", lambda: False, Mock(),
                      lambda _: nullcontext(child), iter([0, 1, 60]).__next__)
         child.pipe.poll.assert_called_once()
+
+    def test_motion_order_and_cadence(self):
+        from io import BytesIO
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow")
+        now, calls = [0], []
+        def sample():
+            calls.append(now[0])
+            out = BytesIO()
+            Image.new("RGB", (100, 100), (len(calls)*50, 0, 0)).save(out, "PNG")
+            return Mock(png=out.getvalue())
+        data = live.sequence(sample, 4, lambda: None, lambda: now[0],
+                             lambda delay: now.__setitem__(0, now[0]+delay))
+        self.assertEqual(calls, [.25, .5, .75, 1])
+        with Image.open(BytesIO(data)) as grid:
+            for i in range(4):
+                red = grid.getpixel((40+512*(i%2), 40+384*(i//2)))[0]
+                self.assertAlmostEqual(red, (i+1)*50, delta=4)
+
+    def test_reflections_and_near_end(self):
+        import audioop
+        rng = random.Random(4)
+        def noise(n):
+            return struct.pack(f"<{n}h", *(rng.randint(-7000, 7000) for _ in range(n)))
+        echo = duplex.Echo()
+        echo.played(noise(4200))
+        a = audioop.mul(echo.reference[20:660], 2, .7)
+        b = audioop.mul(echo.reference[1024:1664], 2, .35)
+        mix = audioop.add(a, b, 2)
+        self.assertLess(audioop.rms(echo.clean(mix), 2), audioop.rms(mix, 2)*.15)
+        near = noise(320)
+        double = audioop.add(near, mix, 2)
+        self.assertGreater(audioop.rms(echo.clean(double), 2), .8*audioop.rms(near, 2))
+        for _ in range(14):
+            echo.clean(bytes(640))
+        self.assertEqual(echo.clean(a), a)

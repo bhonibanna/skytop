@@ -762,6 +762,10 @@ def main():
         preview.configure(image=preview.image)
         locate.pack(side="left", padx=6)
 
+    fast_live = tk.BooleanVar()
+    ttk.Checkbutton(settings, text="Live motion • 4 samples/s in one grid", variable=fast_live).grid(
+        row=5, column=0, columnspan=2, sticky="w")
+
     def start_live():
         from . import live
         stop()
@@ -776,8 +780,10 @@ def main():
             status.set("Set SKYTOP_LIVE_KEY for Gemini Live.")
             return
         view = inspect_window.LiveView(live_app.get())
+        rate = 4 if fast_live.get() else 1
+        scope = "237 screen samples in up to 60 JPEGs" if rate == 4 else "60 images"
         if not messagebox.askyesno("Start cloud Live?",
-                f"Send raw microphone audio, including nearby voices, and up to 60 images "
+                f"Send raw microphone audio, including nearby voices, and up to {scope} "
                 f"of the first stable {view.region} you focus to Google Gemini ({name_id}) "
                 "for up to 60 seconds? Replies play aloud. Charges may apply. "
                 "Use headphones and disposable data. Ctrl+Alt+Esc stops sharing.",
@@ -795,7 +801,7 @@ def main():
                 if kind == "caption":
                     transcript = (transcript + text)[-3000:]
                 events.put(("live_caption", g, transcript or "Connected. Speak now."))
-            live.connect(view, target, name_id, lambda: g != session.generation, notify)
+            live.connect(view, target, name_id, lambda: g != session.generation, notify, rate=rate)
             events.put(("done", g, "Live ended."))
         launch(g, stream, probe=view.probe, label=view.app, tall=True)
 

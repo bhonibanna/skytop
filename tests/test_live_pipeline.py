@@ -62,7 +62,7 @@ buf = BytesIO()
 Image.new("RGB", (1500, 900), "white").save(buf, format="PNG")
 view.sample.return_value.png = buf.getvalue()
 view.probe.return_value = "owned"
-pipe.recv.return_value = (view, "owned", "gemini-fixture")
+pipe.recv.return_value = (view, "owned", "gemini-fixture", 1)
 live.session(pipe)
 assert interrupted.is_set() and played == [bytes(960)]
 assert sent[0]["setup"]["model"] == "models/gemini-fixture"

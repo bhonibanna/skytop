@@ -65,26 +65,39 @@ class Wave:
 
 
 class Echo:
-    """Estimate delay and gain of one correlated playback path per 20 ms block."""
+    """Estimate up to three delayed playback paths per 20 ms block."""
     def __init__(self):
         self.reference = b""
+        self.quiet = 0
         self.state = None
 
     def played(self, pcm):
         import audioop
+        self.quiet = 0
         converted, self.state = audioop.ratecv(pcm, 2, 1, 24000, 16000, self.state)
         self.reference = (self.reference + converted)[-8000:]
 
     def clean(self, pcm):
         import audioop
-        if len(pcm) != 640 or len(self.reference) < len(pcm) or audioop.rms(pcm, 2) < 40:
+        self.quiet += 1
+        if self.quiet > 13:
+            self.reference = b""
+            self.state = None
+        if len(pcm) != 640 or len(self.reference) < len(pcm):
             return pcm
-        offset, _ = audioop.findfit(self.reference, pcm)
-        match = self.reference[offset*2:offset*2+len(pcm)]
-        if audioop.rms(match, 2) < 40:
-            return pcm
-        gain = audioop.findfactor(pcm, match)
-        if abs(gain) > 2:
-            return pcm
-        residual = audioop.add(pcm, audioop.mul(match, 2, -gain), 2)
-        return residual if audioop.rms(residual, 2) < .8 * audioop.rms(pcm, 2) else pcm
+        for _ in range(3):
+            level = audioop.rms(pcm, 2)
+            if level < 40:
+                break
+            offset, _ = audioop.findfit(self.reference, pcm)
+            match = self.reference[offset*2:offset*2+len(pcm)]
+            if audioop.rms(match, 2) < 40:
+                break
+            gain = audioop.findfactor(pcm, match)
+            if abs(gain) > 2:
+                break
+            residual = audioop.add(pcm, audioop.mul(match, 2, -gain), 2)
+            if audioop.rms(residual, 2) >= .8 * level:
+                break
+            pcm = residual
+        return pcm
