@@ -43,8 +43,8 @@ The branch name identifies the development line. The end goal is a maintained pr
 | Source and licensing | Three source reviews, wheel inventory and Freefall clock attribution | Audit resolved dependencies, assets, binaries and SBOM |
 | Windows base | Hashed wheel lock, native compilation, offline install, CI launch and stop | Verify fresh-machine installation, upgrade, rollback and compiler provenance |
 | Perception and control | Pillow and opt-in WGC, UIA focus ancestry, caret and last-input checks | Validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
-| Agent | Two wire formats, synthetic probe, review-model veto, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
-| Voice | One-turn SAPI, partial transcription and optional voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
+| Agent | Two wire formats, synthetic probe, review-model veto, optional single replan, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
+| Voice | Bounded multi-turn SAPI Talk, sentence streaming, partial transcription and voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
 | UX | DPI-scaled dock, incremental streaming, keyboard summon, preview and click crop | Accessible onboarding, validate trusted activity indicator and click-through annotation overlay |
 | Performance | Synthetic transport, handoff timing, Watch caching and hosted Windows pixel fixtures | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
 | Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |

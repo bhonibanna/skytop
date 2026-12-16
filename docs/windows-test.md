@@ -48,3 +48,10 @@ Native button coverage uses an owned Win32 button with ID 107, resolves it using
 - [ ] Time handoff from stable focus to capture after Ask. Test transient Alt+Tab targets, changing input, eight-second timeout, wrong editor, global Stop during handoff and returning to the approved target. No capture before the stable interval.
 
 - [ ] Confirm Watch is silent by default. Enable Speak Watch and verify the consent notice changes. Try duplicate and changing responses, unavailable speech output and Stop during narration. Confirm microphone recognition remains inactive. Check keyboard summon while idle and verify it does not steal focus during an active compact session.
+
+### Talk and replan acceptance
+
+- [ ] Decline Talk. Verify no speech session, network request or capture. Accept with a headset, ask a question and refer back to it. Confirm Windows speech grammar closes on focus loss, timeout, Stop and provider failure.
+- [ ] Interrupt a slow response before its first token and during audible speech. Measure onset to silence and onset to replacement transcript. Verify no superseded speech resumes. Repeat with speakers to characterize echo and false triggers.
+- [ ] Say “plan edit add a title”. Confirm the instruction is staged only. Verify the next Ask prompts for sharing again.
+- [ ] Change the caret during planning and review. Verify no stale proposal appears. With replan enabled check for at most two images, fresh review, and separate manual approval. A second change must cancel.

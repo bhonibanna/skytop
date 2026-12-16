@@ -11,7 +11,7 @@ FILES = (
     "skytop/skytop_capture.dll",
 )
 MODULES = (
-    "__init__", "accessibility", "app", "calculator", "core", "desktop",
+    "__init__", "accessibility", "app", "calculator", "conversation", "core", "desktop",
     "diagnostics", "freefall_clock", "guide", "inspect_window", "model",
     "review", "transport", "voice", "watch", "wgc",
 )

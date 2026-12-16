@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
-from .guide import Guide
+from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
 from . import desktop, model, watch, voice, diagnostics, inspect_window, calculator
 
@@ -248,6 +248,9 @@ def main():
     native = tk.BooleanVar()
     narrate = tk.BooleanVar()
     stream_ask = tk.BooleanVar(value=True)
+    replan = tk.BooleanVar()
+    ttk.Checkbutton(settings, text="Replan once if editor changes", variable=replan).grid(
+        row=3, column=0, columnspan=2, sticky="w")
 
     def calculator_button():
         stop()
@@ -426,6 +429,11 @@ def main():
         review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
                          if reviewer else "")
         scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
+        retry = not live and replan.get()
+        if retry:
+            scope = "up to two editor images (one automatic replan if changed)"
+            if reviewer:
+                review_notice += " Replacement proposals also go to the reviewer."
         if spoken:
             review_notice += " Completed Watch responses will play aloud. No microphone."
         verification = ("Have you verified that the last edit was correct? Continue with the "
@@ -471,28 +479,29 @@ def main():
                                           stopped=stopped)
                 events.put(("done", g, f"Watch ended after {count} requests."))
             else:
-                ctx = desktop.capture(target)
-                if streaming:
+                def propose(frame):
                     def draft(text, _):
                         events.put(("draft", g, text))
-                    reply, action = transport.query(config, ctx, protocol, lambda: not valid(),
-                                                    draft, plan=True)
-                else:
-                    reply, action = transport.query(config, ctx, protocol, lambda: not valid())
-                if action and not guide.permits(action):
-                    events.put(("done", g, "Repeated edit blocked. Verify the document manually."))
-                    return
-                if action and action.kind == "type" and ctx.insertion is None:
-                    events.put(("done", g, "Clear the selection, place the caret and ask again."))
-                    return
-                if action and reviewer:
+                    return transport.query(config, frame, protocol, lambda: not valid(),
+                                           draft if streaming else None, plan=streaming)
+
+                def review(action):
                     events.put(("tick", g, "Checking proposed edit with review model…"))
-                    allowed = transport.query((endpoint, reviewer, key, prompt), None,
-                                              protocol, lambda: not valid(),
-                                              proposal=action, timeout=10)
-                    if allowed is not True:
-                        events.put(("done", g, "Review model declined. No edit available."))
-                        return
+                    return transport.query((endpoint, reviewer, key, prompt), None,
+                                           protocol, lambda: not valid(),
+                                           proposal=action, timeout=10)
+
+                def refresh():
+                    events.put(("draft" if streaming else "tick", g,
+                                "Editor changed. Planning again…"))
+
+                try:
+                    reply, action, ctx = checked_plan(
+                        guide, lambda: desktop.capture(target), propose,
+                        review if reviewer else None, valid, retry, refresh)
+                except PlanBlocked as exc:
+                    events.put(("done", g, str(exc)))
+                    return
                 events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
         launch(g, observe, expected=previous.target if previous else None, tall=live or streaming, prewarm=True)

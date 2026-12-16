@@ -52,7 +52,7 @@ if (Test-Path -LiteralPath $dll) { Copy-Item -LiteralPath $dll -Destination $sit
 foreach ($name in @('LICENSE','THIRD_PARTY.md','licenses','windows.lock','README.md')) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination $dest -Recurse
 }
-Invoke-Checked $exe @("-I","-c","import skytop.app, PIL.ImageGrab, win32gui, comtypes.client, pythoncom, tkinter")
+Invoke-Checked $exe @("-I","-c","import skytop.app, skytop.conversation, PIL.ImageGrab, win32gui, comtypes.client, pythoncom, tkinter")
 @'
 @echo off
 setlocal

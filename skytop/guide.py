@@ -33,3 +33,44 @@ class Guide:
             "next": "Check the current image. Propose one remaining step only if needed. "
                     "Return null action if finished, uncertain or stuck."
         })
+
+
+class PlanBlocked(Exception):
+    """Fixed local reason safe to display in the trusted status bar."""
+
+
+def checked_plan(guide, capture, propose, review, valid, retry=False, on_retry=lambda: None):
+    """Discard outdated decisions. At most one explicitly consented replacement."""
+    def snapshot():
+        if not valid():
+            raise InterruptedError()
+        frame = capture()
+        if frame.target != guide.target or not valid():
+            raise InterruptedError()
+        return frame
+
+    frame = snapshot()
+    for attempt in range(2):
+        reply, action = propose(frame)
+        if not valid():
+            raise InterruptedError()
+        if action is None:
+            return reply, None, frame
+        if not guide.permits(action):
+            raise PlanBlocked("Repeated edit blocked. Verify the document manually.")
+        if action.kind == "type" and frame.insertion is None:
+            raise PlanBlocked("Clear the selection, place the caret and ask again.")
+        current = snapshot()
+        if current == frame:
+            if review is not None:
+                if review(action) is not True:
+                    raise PlanBlocked("Review model declined. No edit available.")
+                current = snapshot()
+            if current == frame:
+                return reply, action, frame
+        if attempt or not retry:
+            raise PlanBlocked("Editor changed. Discarded the proposed edit.")
+        on_retry()
+        if not valid():
+            raise InterruptedError()
+        frame = current

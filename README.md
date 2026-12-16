@@ -127,3 +127,7 @@ After consent, Ask and Watch start an empty network worker while waiting for foc
 Use headphones in a private room. Select a streaming vision model, choose **Talk**, confirm and focus a disposable Notepad editor. Windows shared speech recognition stays active between turns. Interrupt with a new phrase during inference or playback. Say “stop listening” or press Ctrl+Alt+Esc. Use the shortcut if recognition fails. “Plan edit add a heading” closes Talk and fills Instruction for review. Ask requires separate consent and every edit requires approval.
 
 Talk sends final transcripts, a fresh editor image per request and the last three completed text exchanges to the chosen provider (eight requests, two-minute session budget). Skytop uses Windows speech services and sends no raw audio to the vision model. Nearby voices and speaker echo may be recognized. No echo cancellation or speaker identification. Streamed sentences can play before an error is detected. Stop cannot retract sent content or played sound. Native calls may delay cancellation. Use synthetic data only.
+
+### Replanning
+
+Ask checks editor pixels and insertion position locally after planning and again after optional model review. Stale edits are discarded. Enable **Replan once if editor changes** to allow one replacement image and a new proposal during that request. The same reviewer checks the replacement. A veto ends planning. No failed input is retried. Always verify the result before continuing.
