@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
+from . import free_cloud
 from .conversation import Budget, SwitchToText
 from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
@@ -136,10 +137,12 @@ def main():
     settings.columnconfigure(1, weight=1, uniform="config")
     endpoint = ttk.Entry(settings, textvariable=base)
     endpoint.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+    model_fields = []
     for col, (label, var) in enumerate([("Vision model", name), ("Review model (optional)", advisor)]):
         pad = (0, 5) if not col else (5, 0)
         tk.Label(settings, text=label).grid(row=1, column=col, sticky="w", padx=pad)
-        ttk.Entry(settings, textvariable=var).grid(row=2, column=col, sticky="ew", padx=pad)
+        model_fields.append(ttk.Entry(settings, textvariable=var))
+        model_fields[-1].grid(row=2, column=col, sticky="ew", padx=pad)
     live_app = tk.StringVar(value="Notepad")
     live_label = "Notepad"
     tabs = ttk.Notebook(panel)
@@ -467,6 +470,65 @@ def main():
                 pythoncom.CoUninitialize()
         threading.Thread(target=run, daemon=True).start()
 
+    free_key = None
+    prior = None
+
+    def credential(url, selected, protocol, reviewer=""):
+        if free_key:
+            free_cloud.authorize(url, selected, protocol, reviewer)
+            return free_key
+        return os.getenv("SKYTOP_API_KEY", "") if url == os.getenv("SKYTOP_API_BASE") else ""
+
+    def use_free(key):
+        nonlocal prior, free_key
+        prior = base.get(), name.get(), advisor.get(), native.get()
+        free_key = key
+        native.set(False)
+        base.set(free_cloud.BASE)
+        name.set(free_cloud.MODEL)
+        advisor.set("")
+        for widget in (*model_fields, endpoint, ollama):
+            widget.configure(state="disabled")
+        cloud_button.config(text="Disconnect")
+        activity.set("Free AI")
+        status.set("OpenRouter connected. Try Test model with a synthetic image.")
+
+    def cloud_login():
+        nonlocal free_key
+        stop()
+        g = session.generation
+        if free_key:
+            try:
+                free_cloud.forget()
+            except Exception:
+                status.set("Could not clear Windows Credential Manager. Check Skytop.OpenRouter.Free.v1.")
+                return
+            free_key = None
+            for widget in (*model_fields, endpoint, ollama):
+                widget.configure(state="normal")
+            for var, old in zip((base, name, advisor, native), prior):
+                var.set(old)
+            cloud_button.config(text="Free AI")
+            status.set("Disconnected locally. Revoke the key on OpenRouter to invalidate it.")
+            return
+        if not messagebox.askyesno("Free AI via OpenRouter",
+                "Sign in through your browser? OpenRouter issues a personal API key. "
+                "Skytop saves it in Windows Credential Manager and uses only openrouter/free. "
+                "Free availability and quotas vary. Approved images and prompts go to OpenRouter "
+                "and its selected providers. No screen or microphone is shared by signing in.",
+                default="no") or session.generation != g:
+            return
+        activity.set("Sign in")
+        status.set("Approve OpenRouter in your browser within 3 minutes. Stop cancels.")
+        def worker():
+            try:
+                key = free_cloud.login(lambda: session.generation != g)
+                if session.generation == g:
+                    events.put(("connected", g, key))
+            except Exception:
+                events.put(("done", g, "Sign-in failed or expired. Check the browser and retry Free AI."))
+        threading.Thread(target=worker, daemon=True).start()
+
     def inspect_once():
         stop()
         g = session.generation
@@ -474,6 +536,7 @@ def main():
         protocol = native.get()
         try:
             model.endpoint_url(endpoint)
+            key = credential(endpoint, selected, protocol)
             if not selected or not prompt:
                 raise ValueError()
         except ValueError:
@@ -497,14 +560,14 @@ def main():
         def snapshot(focused):
             events.put(("activity", g, "Local capture"))
             frame = inspect_window.capture(limit, lambda: session.generation != g, expected=focused)
-            events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol)))
+            events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol, key)))
         launch(g, snapshot, probe, label=chosen)
         status.set(f"Focus {chosen} and pause briefly.")
 
     def inspect_preview(g, data):
         import io
         from PIL import Image, ImageTk
-        frame, endpoint, selected, prompt, protocol = data
+        frame, endpoint, selected, prompt, protocol, key = data
         dialog = tk.Toplevel(root)
         dialog.title("Local preview • " + frame.app)
         dialog.transient(root)
@@ -575,7 +638,6 @@ def main():
             display("")
             def worker():
                 try:
-                    key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
                     answer = inspect_window.describe(frame, (endpoint, selected, key, prompt), protocol,
                              lambda: session.generation != g,
                              lambda text, _: events.put(("excerpt", g, text)))
@@ -606,6 +668,7 @@ def main():
         protocol = native.get()
         try:
             model.endpoint_url(endpoint)
+            key = credential(endpoint, selected, protocol)
         except ValueError:
             status.set("Enter a valid endpoint.")
             return
@@ -621,7 +684,6 @@ def main():
         status.set("Testing provider with a synthetic image…")
         def worker():
             try:
-                key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
                 report = diagnostics.check(endpoint, selected, key, protocol,
                                            lambda: session.generation != g, streaming=streaming)
             except Exception as exc:
@@ -633,8 +695,10 @@ def main():
         stop()
         g = session.generation
         endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
+        protocol = native.get()
         try:
             model.endpoint_url(endpoint)
+            key = credential(endpoint, selected, protocol)
             if not selected or not prompt:
                 raise ValueError("Enter a model and instruction.")
         except ValueError as exc:
@@ -645,6 +709,9 @@ def main():
         spoken = live and narrate.get()
         streaming = stream_ask.get()
         reviewer = "" if live else advisor.get().strip()
+        if free_key and reviewer:
+            status.set("Review model disabled during Free AI.")
+            return
         settings = (endpoint, selected, prompt, protocol, reviewer)
         if previous and previous.settings != settings:
             status.set("Settings changed. Start a fresh request.")
@@ -669,7 +736,6 @@ def main():
 
         def observe(target, transport):
             events.put(("activity", g, ("Watch + audio" if spoken else "Watch on") if live else "Sharing"))
-            key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
             def valid():
                 return session.generation == g and view.probe() == target
@@ -904,6 +970,7 @@ def main():
         protocol = native.get()
         try:
             model.endpoint_url(endpoint)
+            key = credential(endpoint, selected, protocol)
             if not selected:
                 raise ValueError("Enter a vision model.")
         except ValueError as exc:
@@ -918,7 +985,6 @@ def main():
                 "Use headphones and disposable text. Ctrl+Alt+Esc stops Talk.",
                 default="no") or g != session.generation:
             return
-        key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
         switch = text_switch = threading.Event()
 
@@ -1005,6 +1071,13 @@ def main():
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "connected":
+                use_free(data)
+                try:
+                    free_cloud.save(data)
+                except Exception:
+                    status.set("Connected for this session only. Windows could not save the login.")
                 continue
             if kind == "result_check":
                 compact(False)
@@ -1184,8 +1257,10 @@ def main():
     ttk.Button(action_row, text="Open URL", command=navigate).pack(side="left", padx=5)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
-    ttk.Checkbutton(row, text="Native Ollama", variable=native,
-                   command=protocol_changed).pack(side="left")
+    cloud_button = ttk.Button(row, text="Free AI", command=cloud_login, style="Primary.TButton")
+    cloud_button.pack(side="left", padx=6)
+    ollama = ttk.Checkbutton(row, text="Native Ollama", variable=native, command=protocol_changed)
+    ollama.pack(side="left")
     ttk.Checkbutton(row, text="Stream Ask", variable=stream_ask).pack(side="left", padx=4)
     approve = ttk.Button(controls, width=12, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="right")
@@ -1201,6 +1276,13 @@ def main():
         root.bind(f"<Alt-Key-{index+1}>", lambda _, i=index: tabs.select(i) if panel.winfo_manager() else None)
     root.bind("<Escape>", lambda _: stop())
     entry.bind("<Control-Return>", lambda _: ask() if panel.winfo_manager() else None)
+    try:
+        saved = free_cloud.load()
+    except Exception:
+        saved = None
+    if saved:
+        use_free(saved)
+        del saved
     entry.focus_set()
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)

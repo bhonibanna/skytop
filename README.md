@@ -195,3 +195,9 @@ Notepad insertion checks the approved pixels and caret, then verifies caret move
 Alt+1 opens Screen, Alt+2 opens Voice & Live and Alt+3 opens Local actions. Screen selects the target for Talk, Watch and Gemini Live. The Live panel repeats its name. Test model, Stop and approval controls remain independent of the selected tab. Windows 11 can use native rounded corners and title-bar colors. The application still uses Tk widgets.
 
 **Voice & Live → Check devices** offers a 20-second opt-in Gemini microphone and speaker test using only a generated two-color card. Keep Skytop focused and ask for the two colors from left to right. The report checks connection, PCM energy in each direction and the order of colors in the output transcription. Background noise can register as microphone input. Confirm audible sound yourself. No desktop pixels, transcript or audio files are saved by this check. Provider charges and data policies apply.
+
+### Free AI without a local model
+
+Select **Free AI**, approve the browser login on openrouter.ai and return to Skytop. The localhost callback uses a random port, a single-use state and PKCE S256. OpenRouter issues a personal key automatically. It is stored in Windows Credential Manager if available. **Disconnect** removes it locally. Revoke the key in your OpenRouter account to invalidate it, including before uninstalling.
+
+Skytop locks this login to https://openrouter.ai/api/v1 and openrouter/free, with no review model or paid fallback. This is an application restriction, not a provider-level spending cap on the key. Use Test model with synthetic colors before sharing any content. Free routing can select different providers and may be unavailable, rate limited or inconsistent with structured editing. Start with Inspect on a disposable image. Approved prompts, transcripts and images are sent to OpenRouter and downstream providers. Talk uses Windows speech. Gemini Live requires separate credentials.
