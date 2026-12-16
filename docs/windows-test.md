@@ -78,3 +78,14 @@ The automated test in tests/test_talk_stream.py interrupts a local HTTP stream a
 - [ ] Check meter legibility, visible Stop and remaining time under high contrast and 100–200% scale. Captions are model output, not trusted permission prompts.
 
 The synthetic pipeline test runs a simulated microphone, speaker, screen and socket in a separate interpreter. It checks setup, the first JPEG, microphone upload, returned PCM and playback purge together. It cannot establish provider interoperability, acoustic performance or live device readiness.
+
+### Realtime acceptance evidence
+
+Record the commit, Windows version, model ID, audio devices and display topology without API keys, transcripts or private documents.
+
+- [ ] Run Voice & Live → Check devices in a quiet test room. Confirm consent before microphone use, correct colors, audible output, stop while connecting and shutdown on focus loss. Record the four indicators separately. A synthetic card test does not establish desktop capture privacy.
+- [ ] Compare ordinary Live to four-sample mode using an owned window with a visible timer. Verify order, transmitted image count, sample freshness, response delay and small-text accuracy. Do not report grid samples as independent provider frames.
+- [ ] Play synthetic speech with delay and simultaneous speech. Measure attenuation, near-end distortion and stop latency on physical Windows 10 and 11 hardware. Synthetic correlations alone cannot validate room acoustics.
+- [ ] Test explicit HTTPS navigation, incorrect domain, browser title changes, empty Title vs populated or password fields, and no submission. Verify one mixed workflow on a disposable page and an unsaved Notepad document. Confirm Stop between actions and manually verify resulting characters. The owned native EDIT test only checks the ValuePattern API.
+- [ ] Test Alt+1 through Alt+3 at each supported display scale and verify Stop is always reachable.
+- [ ] Record Get-AuthenticodeSignature signer, timestamp and trust for a publisher build. The ephemeral CI signer is deliberately untrusted. Verify clean install and rollback on independent machines before release.

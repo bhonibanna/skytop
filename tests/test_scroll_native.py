@@ -22,6 +22,8 @@ class Scroll(unittest.TestCase):
         child = gui.CreateWindowEx(0, "LISTBOX", "", con.WS_CHILD | con.WS_VISIBLE |
                                    con.WS_VSCROLL | con.LBS_HASSTRINGS,
                                    5, 5, 260, 160, parent, 42, instance, None)
+        edit = gui.CreateWindowEx(0, "EDIT", "", con.WS_CHILD | con.WS_VISIBLE | con.WS_BORDER,
+                                  5, 172, 250, 26, parent, 43, instance, None)
         for i in range(100):
             gui.SendMessage(child, con.LB_ADDSTRING, 0, f"Item {i}")
         gui.ShowWindow(parent, con.SW_SHOWNOACTIVATE)
@@ -41,6 +43,14 @@ class Scroll(unittest.TestCase):
                 self.assertGreater(pattern.CurrentVerticalScrollPercent, before)
                 pattern.Scroll(2, 0)
                 self.assertEqual(pattern.CurrentVerticalScrollPercent, before)
+                from comtypes.gen.UIAutomationClient import IUIAutomationValuePattern
+                node = automation.ElementFromHandle(edit)
+                self.assertEqual(node.CurrentProcessId, os.getpid())
+                value = node.GetCurrentPattern(10002).QueryInterface(IUIAutomationValuePattern)
+                self.assertFalse(value.CurrentIsReadOnly)
+                self.assertEqual(value.CurrentValue, "")
+                value.SetValue("Skytop draft")
+                self.assertEqual(value.CurrentValue, "Skytop draft")
             finally:
                 accessibility.clear_client()
                 pythoncom.CoUninitialize()
@@ -52,3 +62,4 @@ class Scroll(unittest.TestCase):
                 gui.PumpWaitingMessages()
                 time.sleep(.01)
             future.result(timeout=1)
+        self.assertEqual(gui.GetWindowText(edit), "Skytop draft")
