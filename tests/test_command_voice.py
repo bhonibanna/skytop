@@ -48,3 +48,10 @@ class Speech(unittest.TestCase):
         for block in [fan]*22 + [self.quiet]*13:
             self.assertIsNone(soft.feed(block))
         self.assertIsNotNone(soft.feed(self.quiet))
+
+    def test_decoder_loops(self):
+        for text in ["Open Chrome "*12, "Open Chrome. Open Chrome."]:
+            self.assertEqual(voice.match(text,self.table),"open chrome")
+        for text in ["Open Chrome Open", "Open Chrome do not open Chrome",
+                     "Open Chrome Open YouTube", "Open YouTube Open YouTube and pay"]:
+            self.assertIsNone(voice.match(text,self.table))

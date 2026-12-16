@@ -251,3 +251,5 @@ The meter shows peak sample level from the same buffer stream fed into command r
 The standalone command listener uses a bundled English Whisper tiny.en model on CPU. No model login, network inference or separate model install. Audio is handled in memory. Only short standalone commands matching the local catalog run. Try “Open Chrome”, pause, then “Open YouTube”. A displayed transcript is an estimate. The time shown is from the last detected voice frame to command dispatch, including a 280 ms pause, excluding app launch. Use Stop to cancel. Automatic listening can pick up speech from nearby people or speakers. AI Talk remains separate.
 
 The Windows test sends synthetic speech through the bundled listener, speech segmentation, decoder and command matching with a simulated launcher. It does not test the microphone, real accents, or browser startup. This build is experimental.
+
+If the short audio decoder repeats an identical app or site launch verbatim, Skytop dispatches it once. Mixed requests and partial repeats are rejected.

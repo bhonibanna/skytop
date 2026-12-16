@@ -70,7 +70,16 @@ def match(transcript, table):
     words = words.replace("you tube", "youtube").replace("g mail", "gmail")
     if words in ("stop", "stop listening"):
         return "stop listening"
-    return words if words in table else None
+    if words in table:
+        return words
+    # Short-context Whisper can loop verbatim until the token limit.
+    # Accept only complete identical launches. Never trim an unknown suffix.
+    parts = re.split(r"[.,!? ]+(?=open )", words)
+    if (len(parts) >= 2 and parts[0].startswith("open ") and
+            len(set(parts)) == 1 and parts[0] in table and
+            table[parts[0]][0] in ("chrome", "site", "installed")):
+        return parts[0]
+    return None
 
 
 def reader(pipe, inbox):
