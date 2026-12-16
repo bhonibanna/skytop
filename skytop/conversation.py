@@ -14,6 +14,7 @@ class Budget:
         self.deadline = clock() + 120
         self.history = []
         self.count = 0
+        self.interrupted_question = None
 
 
 class Input:
@@ -57,6 +58,13 @@ def run(source, pump, speaker, capture, valid, config, native, show,
         phrase, source.pending = source.pending, None
         if phrase.casefold().startswith("plan edit ") and phrase[10:].strip():
             return phrase[10:].strip()
+        if phrase.lower().startswith("run workflow "):
+            from .workflow import scroll_plan
+            try:
+                return scroll_plan(phrase[13:])
+            except ValueError:
+                show("Invalid workflow", "Try run workflow scroll Edge down then scroll Word up.")
+                continue
         version = source.version
 
         def interrupted():
@@ -66,9 +74,13 @@ def run(source, pump, speaker, capture, valid, config, native, show,
         frame = capture()
         if interrupted():
             continue
+        context = budget.history
+        if budget.interrupted_question and re.match(r"(?i)^(actually|instead|wait|no|rather|sorry|only|just)\b", phrase):
+            context = (context + [(budget.interrupted_question, "[interrupted]")])[-3:]
+        budget.interrupted_question = None
         prompt = json.dumps({"task": "Answer the current question briefly for spoken playback. "
                              "Use prior exchanges only as context. Never perform edits.",
-                             "history": budget.history, "question": phrase})
+                             "history": context, "question": phrase})
         budget.count += 1
         spoken = 0
 
@@ -104,4 +116,7 @@ def run(source, pump, speaker, capture, valid, config, native, show,
             finally:
                 if not finished:
                     speaker.Speak("", 1 | 2 | 16)
+                    budget.interrupted_question = phrase
+                    if source.version != version and not source.stop:
+                        show("Interrupted", "Listening for your correction…")
     return None

@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
-from . import free_cloud
+from . import free_cloud, companion
 from .conversation import Budget, SwitchToText
 from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
@@ -107,7 +107,24 @@ def main():
                         padx=16, pady=8, relief="flat", wrap="word", state="disabled")
     levels = tk.Canvas(bar, height=int(24*scale), bg=navy, highlightthickness=0)
 
+    amplitude = (0, 0)
+    waveform = [0]*42
+
+    def voice_level(value):
+        nonlocal amplitude
+        amplitude = (value/100, time.monotonic())
+        waveform.append(value)
+        waveform.pop(0)
+        levels.delete("all")
+        step = max(1, levels.winfo_width()/len(waveform))
+        for i, peak in enumerate(waveform):
+            h = (1+peak*.10)*scale
+            x = (i+.5)*step
+            levels.create_line(x, 12*scale-h, x, 12*scale+h, fill=mint, width=3*scale, capstyle="round")
+
     def draw_levels(values):
+        nonlocal amplitude
+        amplitude = (max(values)/12000, time.monotonic())
         levels.delete("all")
         width = levels.winfo_width()
         if width < 120:
@@ -411,6 +428,55 @@ def main():
             status.set(str(exc))
         except OSError:
             status.set("Windows could not open this address.")
+
+    def auto_scroll(plan=None):
+        from . import workflow
+        stop()
+        g = session.generation
+        try:
+            if plan is None:
+                plan = workflow.scroll_plan(instruction.get())
+            targets = workflow.discover(plan)
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        except Exception:
+            status.set("Unable to identify the requested windows.")
+            return
+        order = "  →  ".join(f"{a} {d}" for a, d in plan)
+        if not messagebox.askokcancel("Check windows", f"{order}\nSwitch windows to check scroll areas? "
+                "Pause input. You will review the steps before scrolling.", default="cancel") or g != session.generation:
+            return
+        compact(True)
+        activity.set("Checking")
+        status.set(order)
+        def prepare():
+            import pythoncom
+            from .accessibility import clear_client
+            pythoncom.CoInitialize()
+            try:
+                bound = workflow.prepare(targets, lambda: session.generation != g)
+                events.put(("workflow", g, (bound, time.monotonic()+30)))
+            except Exception:
+                events.put(("done", g, "Could not verify every scroll area. Focus each page first."))
+            finally:
+                clear_client()
+                pythoncom.CoUninitialize()
+        threading.Thread(target=prepare, daemon=True).start()
+
+    def draw_local():
+        stop()
+        g = session.generation
+        app = target_app.get()
+        def probe():
+            if app == "Notepad":
+                return desktop.identify()
+            label, target = inspect_window.identify()
+            if label != app:
+                raise InterruptedError()
+            return target
+        launch(g, lambda target: events.put(("ink", g, target)), probe, label=app)
+        status.set(f"Focus {app} to annotate locally. Esc closes the drawing.")
 
     def workflow_button():
         from . import workflow
@@ -995,7 +1061,8 @@ def main():
         view = inspect_window.LiveView(live_app.get())
         if not messagebox.askyesno(f"Talk with {view.app}",
                 f"Enable Windows speech recognition for up to 2 minutes after focus? "
-                f"Send up to 8 images of the first stable {view.region} you focus, "
+                f"Up to 8 images of the first stable {view.region} you focus may be sent. "
+                f"Say run workflow followed by scroll steps to stage a local review. Send "
                 f"typed corrections, recognized phrases including nearby speech and up to 3 prior exchanges "
                 f"to {selected} at {endpoint}. Replies play aloud as they stream. "
                 "Use headphones and disposable text. Ctrl+Alt+Esc stops Talk.",
@@ -1041,7 +1108,9 @@ def main():
                         break
                     desktop.await_focus(view.probe, ended, expected=target)
                     switch.clear()
-            if staged and view.app == "Notepad" and valid():
+            if isinstance(staged, tuple) and valid():
+                events.put(("auto_scroll", g, staged))
+            elif staged and view.app == "Notepad" and valid():
                 events.put(("staged", g, staged))
             else:
                 events.put(("done", g, "Talk ended. Microphone session closed."))
@@ -1118,12 +1187,28 @@ def main():
             if kind == "live_caption":
                 render(live_text, data, follow=True)
                 continue
+            if kind == "ink":
+                activity.set("Drawing")
+                status.set("Local ink • Esc to close")
+                try:
+                    companion.ink(root, data, lambda: session.generation != g, stop)
+                except Exception:
+                    stop()
+                    status.set("Drawing unavailable. Refocus the chosen window.")
+                continue
+            if kind == "auto_scroll":
+                auto_scroll(data)
+                continue
             if kind == "talk_start":
+                waveform[:] = [0]*42
+                levels.delete("all")
+                levels.pack(fill="x")
                 progress.pack(fill="x")
                 track_talk(g, data)
                 continue
             if kind == "correct":
                 correction_queue = data
+                levels.pack_forget()
                 activity.set("Mic off")
                 status.set("Type a correction and press Enter. Refocus the same window to resume the mic.")
                 render(live_text, "")
@@ -1142,6 +1227,12 @@ def main():
                 continue
             if kind == "talk":
                 state, text = data
+                if state == "Level":
+                    if correction_queue is None:
+                        voice_level(text)
+                    continue
+                if not levels.winfo_manager():
+                    levels.pack(fill="x")
                 activity.set("Mic on • Talk")
                 shortcut = "    Ctrl+Alt+Space to type" if shortcuts[1] else ""
                 status.set(f"{live_label}  •  " + state + shortcut)
@@ -1340,6 +1431,9 @@ def main():
                    "Connect Free AI to start. Screen and mic are off.")
 
     def submit(mode):
+        if mode == "send" and instruction.get().strip().lower().startswith("scroll "):
+            auto_scroll()
+            return
         if not name.get().strip():
             cloud_login()
             return
@@ -1386,14 +1480,46 @@ def main():
                    "One image only. Review and crop before sharing.")
 
     target_app.trace_add("write", target_changed)
-    dock_width = min(width, int(530*scale))
+    extras = tk.Frame(dock, bg=navy)
+    extras.pack(fill="x", pady=(0, 3))
+    follow_app = tk.BooleanVar(value=True)
+    tk.Checkbutton(extras, text="Auto", variable=follow_app, bg=navy, fg=mint,
+                   activebackground=navy, activeforeground="white", selectcolor=navy,
+                   borderwidth=0).pack(side="left")
+    target_box.bind("<<ComboboxSelected>>", lambda _: follow_app.set(False))
+    button(extras, "Draw", draw_local)
+    button(extras, "Run steps", auto_scroll)
+    tk.Label(extras, text="Ctrl+Alt+Esc stops", bg=navy, fg="#BCD3E7",
+             font=("Segoe UI", 9)).pack(side="left", padx=6)
+
+    def detect():
+        if (follow_app.get() and dock.winfo_ismapped() and activity.get() in ("Idle", "Free AI")
+                and not root.tk.call("grab", "current", root._w)):
+            try:
+                detected = companion.foreground()
+                if detected and detected != target_app.get():
+                    target_app.set(detected)
+                    status.set(f"Detected {detected}. Select an app manually to lock it.")
+            except Exception:
+                pass
+        root.after(500, detect)
+    root.after(500, detect)
+    orb = tk.Canvas(top, bg=navy, width=int(36*scale), height=int(36*scale),
+                    highlightthickness=0, cursor="hand2")
+    orb.pack(side="left", before=top.pack_slaves()[0])
+    orb.bind("<Button-1>", lambda _: submit("voice") if voice_btn["state"] != "disabled" else None)
+    companion.animate(root, orb, scale, lambda: amplitude)
+    companion.animate(root, mark, scale, lambda: amplitude)
+    mark.bind("<Button-1>", lambda _: stop())
+
+    dock_width = min(width, int(550*scale))
     tk.Label(dock, textvariable=status, bg=navy, fg="#C8D9EA", justify="left",
              anchor="w", wraplength=dock_width-36, font=("Segoe UI", 9)).pack(fill="x")
     reply_box = tk.Text(dock, height=5, width=1, wrap="word", bg=navy, fg="white",
                         state="disabled", relief="flat", font=("Segoe UI", 11))
 
     def dock_height():
-        return int((278 if reply_box.winfo_manager() else 152)*scale)
+        return int((325 if reply_box.winfo_manager() else 199)*scale)
 
     def show_reply(text):
         if not floating:

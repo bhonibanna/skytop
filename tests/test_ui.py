@@ -29,6 +29,13 @@ def window():
             assert controls["Workspace"].winfo_ismapped()
             assert not controls["Test model"].winfo_ismapped()
             assert controls["Voice"].winfo_ismapped()
+            assert controls["Draw"].winfo_ismapped() and controls["Run steps"].winfo_ismapped()
+            selector = next(w for w in walk(root) if w.winfo_class()=="TCombobox" and w.winfo_ismapped())
+            selector.set("Edge")
+            selector.event_generate("<<ComboboxSelected>>")
+            assert str(controls["Voice"].cget("state")) == "disabled"
+            selector.set("Paint")
+            assert str(controls["Voice"].cget("state")) == "normal"
             controls["Workspace"].invoke()
             root.update_idletasks()
             assert controls["Review edit"].instate(["disabled"])

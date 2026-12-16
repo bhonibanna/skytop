@@ -149,3 +149,59 @@ def execute(steps, stopped, update, *, focus=activate, lookup=resolve, stamp=des
                 break
         else:
             raise RuntimeError("No verified movement")
+
+
+def scroll_plan(text):
+    """Parse a narrowly bounded spoken or typed sequence, never arbitrary code."""
+    import re
+    parts = re.split(r"\s+(?:and\s+)?then\s+", " ".join(text.lower().split()).rstrip("."))
+    commands = []
+    for part in parts:
+        match = re.fullmatch(r"(?:scroll )?([a-z ]+) (up|down)", part)
+        if not match or match[1] not in NAMES:
+            raise ValueError("Try scroll Edge down then scroll Word up")
+        commands.append(f"{match[1]} {match[2]}")
+    return parse(", ".join(commands))
+
+
+def unique_targets(plan, windows):
+    targets = []
+    for app, direction in plan:
+        matches = [target for name, target in windows if name == app]
+        if len(matches) != 1 or direction not in ("up", "down") or app not in NAMES.values():
+            raise ValueError("Open exactly one visible, restored window for each app.")
+        targets.append(Step(app, direction, matches[0], (), 0))
+    return targets
+
+
+def discover(plan):
+    import win32gui as gui
+    import win32process
+    windows = []
+    def collect(hwnd, _):
+        if gui.IsWindowVisible(hwnd) and not gui.IsIconic(hwnd) and gui.IsWindowEnabled(hwnd):
+            try:
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                name = inspect_window.preview_app(desktop.process_name(pid), gui.GetClassName(hwnd))
+                windows.append((name, desktop.Target(hwnd, pid, desktop.client_bounds(gui, hwnd), hwnd)))
+            except Exception:
+                pass
+        return True
+    gui.EnumWindows(collect, None)
+    return unique_targets(plan, windows)
+
+
+def prepare(targets, stopped, *, stamp=desktop.last_input, focus=activate, bind_step=bind):
+    initial = stamp()
+    deadline = time.monotonic()+8
+    def guard():
+        if stopped() or stamp() != initial or time.monotonic() >= deadline:
+            raise InterruptedError()
+    bound = []
+    for step in targets:
+        guard()
+        focus(step, guard)
+        guard()
+        bound.append(bind_step(step.app, step.direction, step.target))
+        guard()
+    return tuple(bound)

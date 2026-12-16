@@ -56,3 +56,25 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             self.execute([], stopped=lambda: True)
         self.focus.assert_not_called()
+
+    def test_discover_unique_or_refuse(self):
+        plan = flow.scroll_plan("Scroll Edge down and then scroll Excel up.")
+        self.assertEqual(plan, (("Edge", "down"), ("Excel", "up")))
+        targets = flow.unique_targets(plan, [("Excel", 2), ("Edge", 1)])
+        self.assertEqual([s.target for s in targets], [1, 2])
+        for windows in [[("Edge", 1)], [("Excel", 2), ("Edge", 1), ("Edge", 3)]]:
+            with self.assertRaises(ValueError):
+                flow.unique_targets(plan, windows)
+
+    def test_automatic_scroll_never_plans_edits(self):
+        for text in ("scroll Edge down then submit", "scroll Edge down then Edge up",
+                     "scroll Word down then Notepad insert: Hello", "scroll unknown down"):
+            with self.assertRaises(ValueError):
+                flow.scroll_plan(text)
+
+    def test_prepare_stops_on_user_activity(self):
+        bind = Mock()
+        with self.assertRaises(InterruptedError):
+            flow.prepare((self.a, self.b), lambda: False, stamp=Mock(side_effect=[1, 1, 2]),
+                         focus=self.focus, bind_step=bind)
+        bind.assert_not_called()

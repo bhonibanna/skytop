@@ -108,3 +108,22 @@ class Chat(unittest.TestCase):
         self.assertEqual(self.requests[-1]["question"], "typed correction")
         self.assertEqual(self.requests[-1]["history"], [["earlier", "answer"]])
         self.assertEqual(budget.deadline, 120)
+
+    def test_spoken_scroll_plan_never_reaches_cloud(self):
+        self.questions = iter(["Run workflow scroll Edge down then scroll Excel up."])
+        self.assertEqual(self.chat(), (("Edge", "down"), ("Excel", "up")))
+        self.capture.assert_not_called()
+
+    def test_redirect_keeps_question_but_not_unfinished_reply(self):
+        self.questions = iter(["Explain this screen", "stop"])
+        def interrupt(_):
+            self.source.final("Actually just the title")
+            return False
+        def wait(_):
+            if len(self.requests) == 1:
+                return interrupt(_)
+            return True
+        self.speaker.WaitUntilDone.side_effect = wait
+        self.chat()
+        self.assertEqual(self.requests[1]["history"], [["Explain this screen", "[interrupted]"]])
+        self.speaker.Speak.assert_any_call("", 19)

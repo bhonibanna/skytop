@@ -171,7 +171,28 @@ def converse(capture, valid, config, native, show, switch, budget, initial=None)
         pythoncom.PumpWaitingMessages()
 
 
+    from contextlib import contextmanager
+    from .transport import Transport
+    worker = None
+
+    @contextmanager
+    def warm():
+        nonlocal worker
+        if worker is None:
+            worker = Transport()
+        version = source.version
+        try:
+            yield worker
+        finally:
+            if version != source.version:
+                worker.close()
+                worker = None
+
     class Events:
+        def OnAudioLevel(self, *args):
+            if args:
+                show("Level", max(0, min(100, int(args[-1]))))
+
         def OnPhraseStart(self, *args):
             source.onset()
 
@@ -188,16 +209,22 @@ def converse(capture, valid, config, native, show, switch, budget, initial=None)
         speaker = com.Dispatch("SAPI.SpVoice")
         listener = com.WithEvents(context, Events)
         try:
+            try:
+                context.EventInterests = context.EventInterests | com.constants.SREAudioLevel
+            except (AttributeError, pythoncom.com_error):
+                pass
             grammar = context.CreateGrammar(1)
             grammar.DictationLoad()
             if not valid():
                 return
             grammar.DictationSetState(1)
             try:
-                return run(source, pump, speaker, capture, valid, config, native, show, budget=budget)
+                return run(source, pump, speaker, capture, valid, config, native, show, budget=budget, transport=warm)
             finally:
                 grammar.DictationSetState(0)
         finally:
             listener.close()
     finally:
         _audio.release()
+        if worker is not None:
+            worker.close()
