@@ -50,7 +50,8 @@ def run(source, pump, speaker, capture, valid, config, native, show,
         return not source.stop and clock() < budget.deadline and valid()
 
     while budget.count < 8 and active():
-        show("Listening", "Ask about this window or say “stop listening”.")
+        show("Listening", budget.history[-1][1] if budget.history and not budget.interrupted_question
+             else "Ask about this window or say “stop listening”.")
         while source.pending is None and active():
             sleep(.015)
         if not active():

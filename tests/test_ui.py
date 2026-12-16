@@ -300,3 +300,35 @@ with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", lambda s
         assert result.getcolors() == [(8000, (255, 255, 255))]
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_local_overlay_draws_and_closes(self):
+        script = """
+import os
+import tkinter as tk
+from unittest.mock import patch
+import win32gui as gui
+from skytop import companion, desktop
+desktop.setup()
+root = tk.Tk()
+root.geometry("500x280+30+40")
+root.update()
+hwnd = gui.GetAncestor(root.winfo_id(), 2)
+target = desktop.Target(hwnd, os.getpid(), desktop.client_bounds(gui, hwnd), hwnd)
+closed = []
+with patch.object(gui, "GetForegroundWindow", return_value=hwnd):
+    companion.ink(root, target, lambda: False, lambda: closed.append(True))
+overlay = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+root.update_idletasks()
+canvas = overlay.winfo_children()[0]
+for shift in (0, 1):
+    canvas.event_generate("<ButtonPress-1>", x=30, y=60, state=shift)
+    canvas.event_generate("<B1-Motion>", x=110, y=120, state=256|shift)
+    canvas.event_generate("<ButtonRelease-1>", x=110, y=120)
+assert [canvas.type(i) for i in canvas.find_withtag("ink")] == ["rectangle", "line"]
+canvas.event_generate("<Button-3>", x=60, y=60)
+assert not canvas.find_withtag("ink")
+root.tk.call(overlay.protocol("WM_DELETE_WINDOW"))
+assert closed and not overlay.winfo_exists()
+root.destroy()
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=15)

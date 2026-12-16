@@ -1200,6 +1200,7 @@ def main():
                 auto_scroll(data)
                 continue
             if kind == "talk_start":
+                render(live_text, "")
                 waveform[:] = [0]*42
                 levels.delete("all")
                 levels.pack(fill="x")
@@ -1233,7 +1234,7 @@ def main():
                     continue
                 if not levels.winfo_manager():
                     levels.pack(fill="x")
-                activity.set("Mic on • Talk")
+                activity.set("Starting" if state == "Starting" else "Mic on • Talk")
                 shortcut = "    Ctrl+Alt+Space to type" if shortcuts[1] else ""
                 status.set(f"{live_label}  •  " + state + shortcut)
                 render(live_text, text, follow=True)
@@ -1432,7 +1433,13 @@ def main():
 
     def submit(mode):
         if mode == "send" and instruction.get().strip().lower().startswith("scroll "):
-            auto_scroll()
+            from .workflow import scroll_plan
+            try:
+                steps = scroll_plan(instruction.get())
+            except ValueError:
+                status.set("For local scrolling, try scroll Edge down then scroll Word up.")
+                return
+            auto_scroll(steps)
             return
         if not name.get().strip():
             cloud_login()
