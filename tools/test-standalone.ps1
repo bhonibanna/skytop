@@ -43,6 +43,18 @@ heard = [line for line in stream.stdout.decode().splitlines() if line.startswith
 print("STREAM_CHECK", stream.returncode, heard, stream.stdout.decode().splitlines()[-6:])
 assert stream.returncode == 0 and heard == ["HEARD open chrome", "HEARD open youtube"]
 import multiprocessing
+import struct, time
+pcm = subprocess.check_output([str(helper), "--fixture", "-1"],timeout=20)
+assert len(pcm)>64000
+with subprocess.Popen([str(root.parent / "SkytopASR.exe")], cwd=root.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    assert proc.stdout.readline().strip()==b'READY'
+    for clip in [pcm[:64000],pcm[64000:]]:
+        begin=time.monotonic()
+        proc.stdin.write(struct.pack("<I",len(clip)//2)+clip)
+        proc.stdin.flush()
+        print("WHISPER_TEST",proc.stdout.readline(),int(1000*(time.monotonic()-begin)))
+    proc.stdin.close()
+    assert proc.wait(timeout=10)==0
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)
 child.start()

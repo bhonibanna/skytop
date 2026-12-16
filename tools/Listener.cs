@@ -21,6 +21,36 @@ class Listener {
         string stage = "ENGINE";
         try {
             int input = args.Length == 2 ? int.Parse(args[1]) : -1;
+            if (args.Length == 2 && (args[0]=="--pcm" || args[0]=="--fixture")) {
+                stage="MIC";
+                using (var wave = new MemoryStream()) {
+                    bool testAudio=args[0]=="--fixture";
+                    if (testAudio) {
+                        var fmt=new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
+                        using (var voice=new SpeechSynthesizer()) {
+                            voice.SetOutputToAudioStream(wave,fmt);
+                            var p = new PromptBuilder();
+                            p.AppendBreak(TimeSpan.FromMilliseconds(300));
+                            p.AppendText("Open Chrome.");
+                            p.AppendBreak(TimeSpan.FromSeconds(1.3));
+                            p.AppendText("Open YouTube.");
+                            p.AppendBreak(TimeSpan.FromSeconds(1));
+                            voice.Speak(p);
+                            voice.SetOutputToNull();
+                        }
+                        wave.Position=0;
+                    }
+                    using (var source=new MicStream(input, testAudio ? wave : null, s=>{}))
+                    using (var output=Console.OpenStandardOutput()) {
+                        byte[] block=new byte[640];
+                        while (source.Read(block,0,block.Length)==block.Length) {
+                            output.Write(block,0,block.Length);
+                            output.Flush();
+                        }
+                    }
+                }
+                return 0;
+            }
             if (args.Length == 2 && args[0]=="--playback") {
                 stage="MIC";
                 using (var mic=new MicStream(input,null,Emit)) mic.PlaybackTest();
@@ -104,6 +134,6 @@ class Listener {
                 engine.RecognizeAsyncCancel();
             }
             return 0;
-        } catch (Exception error) { if (stream) Emit(error.ToString()); Emit(stage); return 1; }
+        } catch (Exception error) { if (args.Length==2 && args[0]=="--pcm") return 6; if (stream) Emit(error.ToString()); Emit(stage); return 1; }
     }
 }
