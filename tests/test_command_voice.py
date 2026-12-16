@@ -34,3 +34,17 @@ class Speech(unittest.TestCase):
         for n in [1,4,240]:
             for block in [self.word]*n + [self.quiet]*25:
                 self.assertIsNone(segment.feed(block))
+
+    def test_room_noise_recovery_and_low_volume(self):
+        segment = voice.Segmenter()
+        fan = struct.pack("<hh", 60, -60)*160
+        for block in [fan]*270:
+            self.assertIsNone(segment.feed(block))
+        self.assertFalse(segment.active)
+        for block in [self.word]*20 + [fan]*13:
+            self.assertIsNone(segment.feed(block))
+        self.assertIsNotNone(segment.feed(fan))
+        soft = voice.Segmenter()
+        for block in [fan]*22 + [self.quiet]*13:
+            self.assertIsNone(soft.feed(block))
+        self.assertIsNotNone(soft.feed(self.quiet))

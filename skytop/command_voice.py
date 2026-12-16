@@ -14,7 +14,8 @@ class Segmenter:
     """20 ms frames with pre-roll, adaptive noise floor and a short trailing pause."""
     def __init__(self):
         self.pre = deque(maxlen=12)
-        self.noise = 32.
+        self.noise = 16.
+        self.background = deque(maxlen=100)
         self.recent = deque(maxlen=5)
         self.active = False
         self.clear()
@@ -30,7 +31,12 @@ class Segmenter:
         if len(block) != 640:
             raise ValueError("Invalid microphone frame")
         power = audioop.rms(block, 2)
-        voice = power >= max(85, self.noise*(1.8 if self.active else 2.8))
+        self.background.append(power)
+        # Recover if a steady fan or room noise triggered recording at startup.
+        # Only rebase once the utterance is already too long to execute.
+        if len(self.frames) >= 210:
+            self.noise = sorted(self.background)[20]
+        voice = power >= max(44, self.noise*(1.8 if self.active else 2.8))
         if not self.active:
             self.pre.append(block)
             self.recent.append(voice)
@@ -89,7 +95,12 @@ def capture(pipe, inbox, meter, done):
             if n%5 == 0:
                 meter(hf.peak_level(peak))
                 peak = 0
+            was_active = segment.active
             clip = segment.feed(block)
+            if segment.active and not was_active:
+                inbox.put("SIGNAL")
+            elif was_active and not segment.active and not clip:
+                inbox.put("DROPPED")
             if clip:
                 inbox.put(("clip", time.monotonic()-.28, clip))
     finally:
@@ -128,6 +139,10 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     threading.Thread(target=capture, args=(mic.stdout,inbox,meter,done), daemon=True).start()
                     notify("Listening • Whisper English • Say “open Chrome”")
                     deadline = time.monotonic()+120 if not continuous else float("inf")
+                elif event == "SIGNAL":
+                    notify("Sound detected…")
+                elif event == "DROPPED":
+                    notify("Audio too short or too long. Listening again…")
                 elif event == "EXIT":
                     return "Offline speech engine unavailable."
                 elif event == "MIC_END":

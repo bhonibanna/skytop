@@ -19,7 +19,7 @@ int main() {
     p.language = "en";
     p.no_context = true;
     p.single_segment = true;
-    p.no_timestamps = true;
+    p.no_timestamps = false;
     p.print_progress = p.print_realtime = p.print_timestamps = false;
     p.temperature_inc = 0;
     p.greedy.best_of = 1;
@@ -38,7 +38,6 @@ int main() {
         float gain=std::min(10.0f, 24000.0f/peak);
         std::vector<float> pcm(std::max(count+4800u, 24000u), 0.0f);
         for (size_t i=0;i<count;i++) pcm[i]=raw[i]*gain/32768.0f;
-        p.audio_ctx = std::max(256, int(pcm.size()/320)+80);
         if (whisper_full(ctx,p,pcm.data(),int(pcm.size()))) return 5;
         std::string text;
         if (whisper_full_n_segments(ctx)==1) text=whisper_full_get_segment_text(ctx,0);
