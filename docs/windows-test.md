@@ -69,3 +69,10 @@ The automated test in tests/test_talk_stream.py interrupts a local HTTP stream a
 - [ ] Request a Notepad click with disposable content, choose Show only and refocus without moving the caret. Confirm no click, unchanged pointer and foreground, hollow marker for at most three seconds and disabled approval. Check Stop, changed document, obstruction, negative monitor coordinates and mixed DPI.
 - [ ] For each Inspect once target verify a different app cannot satisfy selection. Check that browser tabs and paths outside a manual crop are absent from a local test endpoint. Verify Reset, Discard, expiry, focus loss during capture and Stop before sending. Cross-process accessibility trees may be refused.
 - [ ] Confirm the preview-only apps do not appear in Talk or Watch. No test with private accounts or documents.
+
+### Live and cross-app gates
+
+- [ ] Verify Google Live authentication on a disposable account. Check the exact model ID, costs, keyboard kill, focus loss during setup and transmission, connection drops and timeout. Check for no camera, no system-wide video and no desktop action path from received messages.
+- [ ] On speakers and headphones, measure capture delay, double-talk, far-end-only suppression, user interruption to audible silence and first spoken response. Repeat with device removal and microphone access denied. Test 16 kHz input and 24 kHz output support. Record p50/p95 and any transcription errors.
+- [ ] Confirm each named target supports UI Automation scroll on the intended area. Use separate test windows for Edge, Chrome, File Explorer, Word, Excel and PowerPoint. Deny unsupported surfaces. Check exact window binding, mixed DPI, modal prompts, refusal, timeout and pointer takeover between steps. Verify an earlier partial success never causes a retry.
+- [ ] Check meter legibility, visible Stop and remaining time under high contrast and 100–200% scale. Captions are model output, not trusted permission prompts.

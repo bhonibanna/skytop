@@ -43,9 +43,9 @@ The branch name identifies the development line. The end goal is a maintained pr
 | Source and licensing | Three source reviews, wheel inventory and Freefall clock attribution | Audit resolved dependencies, assets, binaries and SBOM |
 | Windows base | Hashed wheel lock, native compilation, offline install, CI launch and stop | Verify fresh-machine installation, upgrade, rollback and compiler provenance |
 | Perception and control | Pillow and opt-in WGC, UIA focus ancestry, caret and last-input checks | Validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
-| Agent | Two wire formats, synthetic probe, concurrent review-model veto and local verification, optional single replan, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
-| Voice | Window-bound Talk with typed interruption, sentence streaming, partial transcription and voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
-| UX | DPI-scaled dock, incremental streaming, keyboard summon, local preview cropping and native guidance rings | Accessible onboarding, validate trusted activity indicator and Show only marker on mixed-DPI hardware |
+| Agent | Local UIA scroll workflows, synthetic probe, concurrent review-model veto and local verification, optional single replan, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
+| Voice | Experimental WinMM duplex and Gemini Live, window-bound Talk with typed interruption, sentence streaming, partial transcription and voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
+| UX | DPI-scaled dock, live PCM meters, incremental streaming, keyboard summon, local preview cropping and native guidance rings | Accessible onboarding, validate trusted activity indicator and Show only marker on mixed-DPI hardware |
 | Performance | Rust RGB comparison, synthetic transport, handoff timing, Watch caching and hosted Windows pixel fixtures | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
 | Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
 
