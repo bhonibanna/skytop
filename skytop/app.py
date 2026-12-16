@@ -805,6 +805,58 @@ def main():
     ttk.Checkbutton(streaming_row, text="4 samples/s", variable=fast_live).pack(side="left")
     tk.Label(streaming_row, textvariable=live_app, fg="#006E61").pack(side="left", padx=6)
 
+    def live_check():
+        from . import live
+        import win32gui
+        stop()
+        g = session.generation
+        model_id = os.getenv("SKYTOP_LIVE_MODEL", "")
+        try:
+            live.setup(model_id)
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        if not os.getenv("SKYTOP_LIVE_KEY"):
+            status.set("Set SKYTOP_LIVE_KEY for the cloud device check.")
+            return
+        if not messagebox.askyesno("Check Gemini Live devices",
+                f"Send microphone audio, including nearby voices, and a generated color card "
+                f"to Google ({model_id}) for up to 20 seconds? No desktop pixels. "
+                "Replies play aloud. Charges may apply. Use headphones. "
+                "Stay in Skytop and press Ctrl+Alt+Esc to stop.",
+                default="no") or g != session.generation:
+            return
+        card, expected = diagnostics.card()
+        evidence = diagnostics.Evidence(expected)
+        view = diagnostics.LiveCard(card)
+        compact(True, tall=True)
+        target = win32gui.GetAncestor(root.winfo_id(), 2)
+        if view.probe() != target:
+            stop()
+            return
+        live_text.pack(fill="both", expand=True)
+        levels.pack(fill="x")
+        activity.set("Mic test")
+        status.set("Google Live • Synthetic card only • 20 seconds")
+        render(live_text, "Connecting…")
+        started = time.monotonic()
+
+        def check():
+            def notify(kind, data):
+                evidence.observe(kind, data)
+                if kind == "ready":
+                    events.put(("live_caption", g, "Ask aloud: What are the two colors from left to right?"))
+                if kind == "levels":
+                    events.put(("levels", g, data))
+            reason = "Check finished."
+            try:
+                live.connect(view, target, model_id,
+                             lambda: g != session.generation or time.monotonic()-started >= 20, notify)
+            except Exception:
+                reason = "Check interrupted. Verify focus, devices and Gemini configuration."
+            events.put(("result_check", g, (reason, evidence.report())))
+        threading.Thread(target=check, daemon=True).start()
+
     def start_live():
         from . import live
         stop()
@@ -953,6 +1005,12 @@ def main():
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "result_check":
+                compact(False)
+                activity.set("Idle")
+                status.set(data[0])
+                display(data[1])
                 continue
             if kind == "levels":
                 draw_levels(data)
@@ -1121,6 +1179,7 @@ def main():
     ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
     ttk.Button(streaming_row, text="Gemini Live", command=start_live,
                style="Primary.TButton").pack(side="left", padx=8)
+    ttk.Button(streaming_row, text="Check devices", command=live_check).pack(side="left")
     ttk.Button(action_row, text="Workflow", command=workflow_button).pack(side="left")
     ttk.Button(action_row, text="Open URL", command=navigate).pack(side="left", padx=5)
     def protocol_changed():

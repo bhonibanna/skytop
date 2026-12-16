@@ -181,3 +181,5 @@ Notepad insertion checks the approved pixels and caret, then verifies caret move
 ### Workspace
 
 Alt+1 opens Screen, Alt+2 opens Voice & Live and Alt+3 opens Local actions. Screen selects the target for Talk, Watch and Gemini Live. The Live panel repeats its name. Test model, Stop and approval controls remain independent of the selected tab. Windows 11 can use native rounded corners and title-bar colors. The application still uses Tk widgets.
+
+**Voice & Live → Check devices** offers a 20-second opt-in Gemini microphone and speaker test using only a generated two-color card. Keep Skytop focused and ask for the two colors from left to right. The report checks connection, PCM energy in each direction and the order of colors in the output transcription. Background noise can register as microphone input. Confirm audible sound yourself. No desktop pixels, transcript or audio files are saved by this check. Provider charges and data policies apply.

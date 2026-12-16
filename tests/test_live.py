@@ -94,3 +94,18 @@ class Live(unittest.TestCase):
         for _ in range(14):
             echo.clean(bytes(640))
         self.assertEqual(echo.clean(a), a)
+
+    def test_device_evidence_separate_signals(self):
+        from skytop.diagnostics import Evidence
+        result = Evidence("green black")
+        result.observe("ready", None)
+        result.observe("levels", (0, 700))
+        result.observe("caption", "Black and green")
+        self.assertIn("Color match unverified", result.report())
+        self.assertIn("Mic signal unverified", result.report())
+        self.assertIn("Output signal detected", result.report())
+        result = Evidence("green black")
+        result.observe("caption", "Green, ")
+        result.observe("caption", "black.")
+        self.assertIn("Color match detected", result.report())
+        self.assertIn("Connection unverified", result.report())

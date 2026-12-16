@@ -38,3 +38,42 @@ def check(endpoint, selected, key, native, cancelled, *, streaming=False):
         if not samples or text.strip().lower() != expected:
             return "Ask passed. Watch did not return the expected colors."
         return f"Vision, Ask and Watch passed. First streamed text in {samples[0]:.0f} ms."
+
+
+class LiveCard:
+    """Only a pre-rendered synthetic card can be sampled during this check."""
+    def __init__(self, frame):
+        self.frame = frame
+
+    def probe(self):
+        import win32gui
+        return win32gui.GetForegroundWindow()
+
+    def sample(self, target, cancelled):
+        if cancelled() or self.probe() != target:
+            raise InterruptedError()
+        return self.frame
+
+
+class Evidence:
+    def __init__(self, expected):
+        self.expected = expected.split()
+        self.connected = self.mic = self.output = False
+        self.caption = ""
+
+    def observe(self, event, payload):
+        if event == "ready":
+            self.connected = True
+        elif event == "levels":
+            self.mic |= payload[0] >= 120
+            self.output |= payload[1] >= 120
+        elif event == "caption":
+            self.caption = (self.caption + payload)[-2000:]
+
+    def report(self):
+        import re
+        colors = [word for word in re.findall("[a-z]+", self.caption.lower()) if word in COLORS]
+        matched = colors == self.expected
+        return "   •   ".join(label + (" detected" if value else " unverified") for label, value in [
+            ("Connection", self.connected), ("Mic signal", self.mic),
+            ("Output signal", self.output), ("Color match", matched)])
