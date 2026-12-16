@@ -89,3 +89,10 @@ Record the commit, Windows version, model ID, audio devices and display topology
 - [ ] Test explicit HTTPS navigation, incorrect domain, browser title changes, empty Title vs populated or password fields, and no submission. Verify one mixed workflow on a disposable page and an unsaved Notepad document. Confirm Stop between actions and manually verify resulting characters. The owned native EDIT test only checks the ValuePattern API.
 - [ ] Test Alt+1 through Alt+3 at each supported display scale and verify Stop is always reachable.
 - [ ] Record Get-AuthenticodeSignature signer, timestamp and trust for a publisher build. The ephemeral CI signer is deliberately untrusted. Verify clean install and rollback on independent machines before release.
+
+### Standalone laptop matrix
+
+- [ ] Use a clean x64 standard account without Python and a separate machine with Python 3.14 first on PATH. Compare the setup hash against the CI log.
+- [ ] Disconnect the network. Run the standalone wizard, check Start menu, desktop shortcut and launch on Finish. Confirm no admin request, Python setup, PowerShell script or dependency download.
+- [ ] Verify Ctrl+Alt+Esc, Calculator, model worker start and stop, optional WGC and Live. Reconnect only for an explicitly approved provider test.
+- [ ] Close Skytop, remove it through Installed apps and verify shortcuts are removed. Verify unrelated Python installations and documents are unchanged. Record leftover files, upgrade behavior and security warnings.

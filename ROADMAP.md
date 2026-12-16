@@ -1,6 +1,6 @@
 # Skytop — Engineering Plan
 
-Status: Production development on dev/skytop-realtime, branched from dev/skytop-mvp. Supervised Notepad edits, local Calculator button commands and experimental Talk and Watch for Notepad, Paint and Calculator. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
+Status: Standalone packaging on dev/skytop-standalone, branched from main. Supervised Notepad edits, local Calculator button commands and experimental Talk and Watch for Notepad, Paint and Calculator. See ARCHITECTURE.md for the Freefall decision. Interactive Windows sign-off pending.
 
 ## Goal
 Build an Apache-2.0-compatible, open-source, Windows-first AI desktop assistant with real-time voice, screen understanding, controlled desktop actions, user interruption, annotations, and pluggable cloud/local models.
@@ -47,6 +47,6 @@ The branch name identifies the development line. The end goal is a maintained pr
 | Voice | Experimental WinMM duplex, three-path echo filter and synthetic-card Gemini device check, window-bound Talk with typed interruption, sentence streaming, partial transcription and voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
 | UX | Tabbed workspace, DPI-scaled dock, live PCM meters, incremental streaming, keyboard summon, local preview cropping and native guidance rings | Accessible onboarding, validate trusted activity indicator and Show only marker on mixed-DPI hardware |
 | Performance | Optional four-sample motion grid, Rust RGB comparison, synthetic transport, handoff timing, Watch caching and hosted Windows pixel fixtures | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
-| Release | Test-certificate setup build, installed imports and manual matrix in docs/windows-test.md | Independent security review, trusted publisher signature, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
+| Release | Private Windows runtime, installed imports and manual matrix in docs/windows-test.md | Independent security review, trusted publisher signature, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
 
 Never trade user consent for faster execution. A failed safety gate blocks release regardless of benchmark results.

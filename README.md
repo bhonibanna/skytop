@@ -2,7 +2,15 @@
 
 Experimental independent Windows assistant. See [architecture](ARCHITECTURE.md) and [release gates](docs/windows-test.md). No production release.
 
-## Disposable Windows 10/11 VM
+## Install on Windows x64
+
+Download the **Skytop-Standalone-Windows-x64** artifact from a passing build on this branch and extract the ZIP. Open **Skytop-Setup.exe**, select **Install**, then **Finish**. Use the Start menu or desktop shortcut to reopen Skytop. Remove it from Windows Settings under Apps → Installed apps.
+
+Setup includes its own Python 3.12, Tk, native components and libraries. It needs no separate Python installation, PowerShell script permissions, package downloads or PATH changes. Existing Python versions, including 3.14, stay untouched. A configured provider or local model is still needed for AI features. Ctrl+Alt+Esc stops the current task.
+
+The build is unsigned. Compare SHA256SUMS.txt with the hash in the build log. Keep Windows protections enabled and test with disposable data. The older v0.1.0 installer is a separate developer build that requires Python.
+
+## Developer setup in a disposable Windows 10/11 VM
 
 Use Python 3.12 x64 with Tk and an ordinary user account.
 
@@ -166,7 +174,11 @@ The review expires after 30 seconds. The sequence runs for at most 12 seconds be
 
 In Gemini Live the dock displays separate MIC and OUT meters from measured PCM levels. A flat meter may indicate silence or a stalled device. Use Stop to end the session. Windows CI tests WinHTTP upgrade and frame exchange against a loopback fixture with a dummy credential. This does not validate Google's authentication or a model account.
 
-### Windows installer build
+### Standalone installer build
+
+Use a clean Windows x64 build runner with CPython 3.12, Visual Studio build tools, Rust and Inno Setup 6. Follow the Windows steps in .github/workflows/ci.yml to build the native modules, lock-verified wheels and inventory. Run tools/build-standalone.ps1 in a fresh checkout. The test runs only on a disposable account and checks isolated imports, shortcuts, launch and removal. Do not run the CI uninstall test on a personal machine.
+
+### Legacy v0.1.0 installer build
 
 After native/build.cmd run tools/build-installer.ps1 -TestCertificate in Windows PowerShell for a disposable test signature. This creates and removes an untrusted test key in the current user's personal store. It never adds a trusted root. To build with an existing authorized code-signing certificate use -Thumbprint and -TimestampServer instead. The publisher path requires a valid timestamped signature. Double-click Skytop-Setup.exe for the Windows Forms wizard or pass a new absolute destination directory on the command line. Requires Python 3.12 x64, network access for locked wheels and permission to run local PowerShell scripts. No automatic elevation or policy override. Do not distribute test builds.
 
@@ -183,7 +195,3 @@ Notepad insertion checks the approved pixels and caret, then verifies caret move
 Alt+1 opens Screen, Alt+2 opens Voice & Live and Alt+3 opens Local actions. Screen selects the target for Talk, Watch and Gemini Live. The Live panel repeats its name. Test model, Stop and approval controls remain independent of the selected tab. Windows 11 can use native rounded corners and title-bar colors. The application still uses Tk widgets.
 
 **Voice & Live → Check devices** offers a 20-second opt-in Gemini microphone and speaker test using only a generated two-color card. Keep Skytop focused and ask for the two colors from left to right. The report checks connection, PCM energy in each direction and the order of colors in the output transcription. Background noise can register as microphone input. Confirm audible sound yourself. No desktop pixels, transcript or audio files are saved by this check. Provider charges and data policies apply.
-
-### Downloading a Windows test build
-
-The Windows Actions artifact **Skytop-Windows-x64** contains the unsigned installer and SHA256SUMS.txt. Extract it first. Check the executable hash against the build log using Get-FileHash. Requires Windows x64 with Python 3.12 x64 including Tk on PATH, internet access and local PowerShell scripts permitted. Launch Skytop-Setup.exe, choose a fresh folder and open Skytop.cmd in that folder when installation finishes. Use an ordinary user account and disposable documents. Do not disable Windows protections. The emergency stop shortcut is Ctrl+Alt+Esc.

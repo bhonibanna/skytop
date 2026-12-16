@@ -12,3 +12,7 @@ skytop/freefall_clock.py is copied from [src/freefall/clock.py at e927745](https
 Windows UI Automation uses comtypes 1.4.11 (MIT). Include its wheel license in packaged distributions. UIAutomationCore.dll comes from Windows and is not bundled.
 
 The Windows job downloads binary wheels and generates windows.cdx.json before offline installation. This CycloneDX inventory covers Python wheels only. Run `python tools/inventory.py wheels windows.cdx.json` to inspect the resolved wheel hashes. Compare hashes to trusted package metadata before updating a lock. Native system components and bundled third-party code still require review.
+
+## Standalone runtime
+
+The standalone package carries the CPython license in runtime/LICENSE.txt. Tcl and Tk notices ship in runtime/tcl, and dependency metadata and wheel licenses are under runtime/Lib/site-packages. The exact wheel inventory is windows.cdx.json. The separate Freefall notice is in licenses. The Windows compiler and Inno Setup are build tools. Confirm native runtime redistribution rights, bundled notices and the complete SBOM before production distribution.

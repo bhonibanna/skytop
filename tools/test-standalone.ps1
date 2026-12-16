@@ -20,6 +20,16 @@ tk = tkinter.Tk()
 tk.update()
 tk.destroy()
 assert accessibility.client()
+import multiprocessing
+ctx = multiprocessing.get_context("spawn")
+child = ctx.Process(target=watch.row_engine)
+child.start()
+child.join(15)
+if child.is_alive():
+    child.terminate()
+    raise RuntimeError("Child runtime stalled")
+assert child.exitcode == 0
+child.close()
 print("STANDALONE_IMPORTS", sys.version, root)
 '@
 if ($LASTEXITCODE) { throw "Private runtime checks failed" }
@@ -39,4 +49,7 @@ $remove = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT /NORES
 if ($remove.ExitCode -ne 0 -or (Test-Path $runtime)) { throw "Uninstall failed" }
 $digest = (Get-FileHash .\dist\Skytop-Setup.exe -Algorithm SHA256).Hash.ToLower()
 "$digest  Skytop-Setup.exe" | Set-Content -Encoding ascii .\dist\SHA256SUMS.txt
+foreach ($folder in @('DesktopDirectory','Programs')) {
+    if (Test-Path (Join-Path ([Environment]::GetFolderPath($folder)) 'Skytop.lnk')) { throw "Shortcut left behind" }
+}
 Write-Output "STANDALONE_SHA256 $digest"
