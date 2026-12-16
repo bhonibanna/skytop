@@ -476,7 +476,8 @@ def main():
                             reader.submit(text)
                     count = watch.monitor(lambda: desktop.capture(target, cache=cache),
                                           describe, publish, valid, activity=desktop.last_input,
-                                          stopped=stopped)
+                                          stopped=stopped,
+                                          discard=lambda n: events.put(("discard", g, n)))
                 events.put(("done", g, f"Watch ended after {count} requests."))
             else:
                 def propose(frame):
@@ -670,6 +671,11 @@ def main():
                 if not live_text.winfo_manager():
                     live_text.pack(fill="both", expand=True)
                 render(live_text, data, follow=True)
+                continue
+            if kind == "discard":
+                scene_count = data
+                render(live_text, "Editor changed. Waiting for a fresh view…")
+                status.set("Notepad  •  Previous answer discarded")
                 continue
             if kind == "stream":
                 status.set("Notepad  •  Reading a change…")

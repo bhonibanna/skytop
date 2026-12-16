@@ -23,7 +23,7 @@ class FrameCache:
 
 
 def monitor(capture, infer, publish, valid, clock=time.monotonic, sleep=time.sleep,
-            *, activity=None, stopped=lambda: False):
+            *, activity=None, stopped=lambda: False, discard=lambda n: None):
     deadline = clock() + 60
     sent = 0
     previous = None
@@ -74,6 +74,17 @@ def monitor(capture, infer, publish, valid, clock=time.monotonic, sleep=time.sle
             raise
         if cancelled():
             break
+        # Cursor movement updates last-input too. Compare locally before dropping
+        # a reply so harmless movement does not cause another paid request.
+        if activity and activity() != stamp:
+            before = activity()
+            current = capture()
+            if cancelled():
+                break
+            if current.png != frame.png or activity() != before:
+                discard(sent)
+                previous = None
+                continue
         publish(sent, reply)
         previous = frame.png
     return sent

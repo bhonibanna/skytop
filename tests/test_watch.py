@@ -95,3 +95,24 @@ class MonitorTests(TestCase):
         self.assertIs(first, cache.encode(other))
         other.putpixel((639, 359), (255, 254, 255))
         self.assertNotEqual(first, cache.encode(other))
+
+    def test_input_during_inference(self):
+        for changed in (True, False):
+            now = [0.]
+            stamp = [0]
+            dropped, answers = [], []
+
+            def capture():
+                return SimpleNamespace(png=b"new" if stamp[0] and changed else b"old")
+
+            def infer(frame, cancel):
+                stamp[0] = 1
+                return frame.png
+
+            sent = watch.monitor(capture, infer, lambda n, r: answers.append(r), lambda: True,
+                                 clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0]+s),
+                                 activity=lambda: stamp[0], discard=dropped.append,
+                                 stopped=lambda: now[0] >= 2)
+            self.assertEqual(sent, 2 if changed else 1)
+            self.assertEqual(dropped, [1] if changed else [])
+            self.assertEqual(answers, [b"new"] if changed else [b"old"])

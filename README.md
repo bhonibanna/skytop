@@ -131,3 +131,7 @@ Talk sends final transcripts, a fresh editor image per request and the last thre
 ### Replanning
 
 Ask checks editor pixels and insertion position locally after planning and again after optional model review. Stale edits are discarded. Enable **Replan once if editor changes** to allow one replacement image and a new proposal during that request. The same reviewer checks the replacement. A veto ends planning. No failed input is retried. Always verify the result before continuing.
+
+### Watch freshness during input
+
+If Windows reports input during a Watch request, Skytop checks the editor again locally before displaying the completed response or starting narration. Changed pixels or further input during that check discard the result. The discarded request still counts toward the sharing limit. An unchanged editor after mouse movement does not require a second model call. Draft text may already have appeared. This check does not detect all changes made without user input or interrupt audio already playing.
