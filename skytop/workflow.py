@@ -2,20 +2,24 @@
 from dataclasses import dataclass
 import math
 import time
-from . import accessibility, desktop, inspect_window
+from . import accessibility, desktop, inspect_window, local_actions as local
 
 NAMES = {label.lower(): label for label in inspect_window.PREVIEW_CLASSES.values()}
 
 
 def parse(text):
     steps = []
-    for part in text.lower().split(","):
-        name, _, direction = " ".join(part.split()).rpartition(" ")
-        if name not in NAMES or direction not in ("up", "down") or len(steps) >= 4:
-            raise ValueError("Use one to four steps like Edge down, File Explorer up.")
-        if any(app == NAMES[name] for app, _ in steps):
-            raise ValueError("Use each app once per workflow.")
-        steps.append((NAMES[name], direction))
+    for part in text.split(","):
+        if ":" in part:
+            app, direction = local.parse_edit(part)
+        else:
+            name, _, direction = " ".join(part.lower().split()).rpartition(" ")
+            if name not in NAMES or direction not in ("up", "down"):
+                raise ValueError("Try Edge down, Notepad insert: Draft.")
+            app = NAMES[name]
+        if len(steps) >= 4 or any(old == app for old, _ in steps):
+            raise ValueError("Use up to four distinct apps.")
+        steps.append((app, direction))
     return tuple(steps)
 
 
@@ -29,6 +33,8 @@ class Step:
 
 
 def probe(app):
+    if app == "Notepad":
+        return desktop.identify()
     name, target = inspect_window.identify()
     if app not in NAMES.values() or name != app:
         raise RuntimeError("Wrong workflow window")
@@ -66,6 +72,13 @@ def resolve(app, direction, target):
 
 
 def bind(app, direction, target):
+    if isinstance(direction, local.Edit):
+        if probe(app) != target:
+            raise InterruptedError()
+        step, value = local.resolve(app, direction, target)
+        if (value is not None and value.CurrentValue != "") or probe(app) != target:
+            raise InterruptedError()
+        return step
     step, _ = resolve(app, direction, target)
     if step.position == (100 if direction == "down" else 0):
         raise RuntimeError("Already at scroll limit")
@@ -77,9 +90,12 @@ def activate(step, guard):
     import win32process
     hwnd = step.target.hwnd
     _, pid = win32process.GetWindowThreadProcessId(hwnd)
+    name = desktop.process_name(pid)
+    cls = gui.GetClassName(hwnd)
+    identity = "Notepad" if name == "notepad.exe" and cls.lower() == "notepad" else inspect_window.preview_app(name, cls)
     if (pid != step.target.pid or gui.IsIconic(hwnd) or not gui.IsWindowVisible(hwnd)
-            or desktop.client_bounds(gui, hwnd) != step.target.bounds
-            or inspect_window.preview_app(desktop.process_name(pid), gui.GetClassName(hwnd)) != step.app):
+            or desktop.client_bounds(gui, step.target.editor) != step.target.bounds
+            or identity != step.app):
         raise InterruptedError()
     guard()
     gui.SetForegroundWindow(hwnd)
@@ -103,6 +119,12 @@ def execute(steps, stopped, update, *, focus=activate, lookup=resolve, stamp=des
             raise InterruptedError()
 
     for index, step in enumerate(steps, 1):
+        if isinstance(step, local.Binding):
+            guard()
+            focus(step, guard)
+            local.apply(step, guard, probe)
+            update(index, step)
+            continue
         if step.app not in NAMES.values() or step.direction not in ("up", "down"):
             raise ValueError("Unsupported step")
         guard()

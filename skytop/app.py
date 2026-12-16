@@ -364,6 +364,21 @@ def main():
         launch(g, press, calculator.target_window, proposal.target)
         status.set("Refocus Calculator and pause briefly. Pause input.")
 
+    def navigate():
+        from .local_actions import address
+        stop()
+        g = session.generation
+        try:
+            url = address(instruction.get().strip())
+            if messagebox.askyesno("Open in default browser", f"Open this exact address?\n{url}",
+                                   default="no") and session.generation == g:
+                os.startfile(url)
+                status.set("Address handed to Windows. Verify the destination in your browser.")
+        except ValueError as exc:
+            status.set(str(exc))
+        except OSError:
+            status.set("Windows could not open this address.")
+
     def workflow_button():
         from . import workflow
         stop()
@@ -375,8 +390,8 @@ def main():
             return
         order = " → ".join(app for app, _ in steps)
         if not messagebox.askokcancel("Select windows",
-                f"Focus each scrolling area in order and pause briefly.\n{order}\n"
-                "Local accessibility checks only. You will review the sequence before scrolling.",
+                f"Focus each intended field, editor or scrolling area in order and pause briefly.\n{order}\n"
+                "Local checks include a Notepad editor snapshot for insertion. Review before running.",
                 default="cancel") or g != session.generation:
             return
 
@@ -395,10 +410,15 @@ def main():
     def approve_workflow(g, data):
         from . import workflow
         steps, deadline = data
-        details = "\n".join(f"{i}. {s.app} (window {s.target.hwnd}) • one page {s.direction}"
+        from .local_actions import Binding
+        def describe_step(step):
+            if isinstance(step, Binding):
+                return f"{step.direction.label} ← {step.direction.text!r}"
+            return "page " + step.direction
+        details = "\n".join(f"{i}. {s.app} (window {s.target.hwnd}) • {describe_step(s)}"
                             for i, s in enumerate(steps, 1))
         allowed = messagebox.askyesno("Review local workflow",
-                f"Switch to these windows and scroll in order?\n{details}\n"
+                f"Run in order? Sites can transmit field contents immediately. Use only disposable data.\n{details}\n"
                 "Pause input. Moving the mouse or typing stops later steps. "
                 "Completed steps cannot be undone automatically.", default="no")
         if g != session.generation:
@@ -407,7 +427,7 @@ def main():
             stop()
             return
         compact(True)
-        activity.set("Scroll")
+        activity.set("Workflow")
         status.set("Running approved sequence…")
 
         def run():
@@ -420,7 +440,7 @@ def main():
                     completed.append(step.app)
                     events.put(("tick", g, f"{i}/{len(steps)} verified • {step.app}"))
                 workflow.execute(steps, lambda: session.generation != g or time.monotonic() >= deadline, update)
-                events.put(("done", g, f"Verified scrolling in {len(steps)} window(s)."))
+                events.put(("done", g, f"Verified workflow steps in {len(steps)} window(s)."))
             except Exception:
                 events.put(("done", g, f"Stopped after {len(completed)} verified step(s). Check windows manually."))
             finally:
@@ -1082,7 +1102,8 @@ def main():
     ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
     ttk.Button(inspect_picker, text="Gemini Live", command=start_live,
                style="Primary.TButton").pack(side="left", padx=8)
-    ttk.Button(inspect_picker, text="Scroll workflow", command=workflow_button).pack(side="left")
+    ttk.Button(inspect_picker, text="Workflow", command=workflow_button).pack(side="left")
+    ttk.Button(inspect_picker, text="Open URL", command=navigate).pack(side="left", padx=5)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(row, text="Native Ollama", variable=native,
