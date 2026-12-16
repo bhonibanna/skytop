@@ -142,3 +142,67 @@ with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", emergenc
     assert completed
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_talk_switch(self):
+        script = """
+from skytop import app
+import tkinter as tk
+from unittest.mock import patch
+from threading import Event
+
+original = tk.Tk
+resumed = Event()
+passed = []
+
+def emergency(session, events, ready):
+    global summon
+    summon = lambda: events.put(("summon", session.generation, None))
+    ready.put((True, True))
+
+def converse(capture, valid, config, native, show, switch, budget, initial):
+    if initial is None:
+        summon()
+        assert switch.wait(4)
+        raise app.SwitchToText()
+    assert initial == "correct this" and not switch.is_set()
+    resumed.set()
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+def window():
+    root = original()
+    def verify():
+        if not resumed.is_set():
+            root.after(30, verify)
+            return
+        assert not field.winfo_ismapped()
+        assert field.get() == ""
+        passed.append(True)
+        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+    def correct():
+        if not field.winfo_ismapped():
+            root.after(30, correct)
+            return
+        assert any(w.winfo_class() == "Label" and w.cget("text") == "Mic off" for w in walk(root))
+        field.insert(0, "correct this")
+        field.focus_force()
+        field.event_generate("<Return>", when="tail")
+        root.after(100, verify)
+    def start():
+        global field
+        field = next(w for w in walk(root) if w.winfo_class() == "Entry")
+        [w for w in walk(root) if w.winfo_class() == "TEntry"][1].insert(0, "fixture")
+        next(w for w in walk(root) if w.winfo_class() == "TButton" and w.cget("text") == "Talk").invoke()
+        root.after(50, correct)
+    root.after(200, start)
+    root.after(8000, root.destroy)
+    return root
+
+with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", emergency), patch.object(app.messagebox, "askyesno", return_value=True), patch.object(app.desktop, "await_focus", return_value="owned"), patch.object(app.desktop, "identify", return_value="owned"), patch.object(app.voice, "converse", converse):
+    app.main()
+    assert passed
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)

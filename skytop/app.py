@@ -143,7 +143,7 @@ def main():
     watching = None
     scene_count = 0
     text_switch = None
-    correction = ttk.Entry(root)
+    correction = tk.Entry(root, relief="flat", font=("Segoe UI", 12))
     correction_queue = None
 
     def submit_correction(_):
@@ -211,6 +211,15 @@ def main():
         root.attributes("-topmost", active)
         if root.state() == "iconic":
             root.deiconify()
+
+    def track_talk(g, deadline):
+        if g != session.generation or text_switch is None:
+            return
+        left = max(0, deadline - time.monotonic())
+        meter.configure(text=f"{left:.0f}s")
+        progress.configure(maximum=120, value=left)
+        if left:
+            root.after(200, track_talk, g, deadline)
 
     def track_watch(g):
         if watching is None or session.generation != g:
@@ -618,6 +627,7 @@ def main():
                 events.put(("talk", g, (state, text)))
 
             budget = Budget()
+            events.put(("talk_start", g, budget.deadline))
             initial = None
 
             def ended():
@@ -693,6 +703,10 @@ def main():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "talk_start":
+                progress.pack(before=live_text, fill="x")
+                track_talk(g, data)
+                continue
             if kind == "correct":
                 correction_queue = data
                 activity.set("Mic off")
@@ -714,7 +728,8 @@ def main():
             if kind == "talk":
                 state, text = data
                 activity.set("Mic on • Talk")
-                status.set(f"{live_label}  •  " + state)
+                shortcut = "    Ctrl+Alt+Space to type" if shortcuts[1] else ""
+                status.set(f"{live_label}  •  " + state + shortcut)
                 render(live_text, text, follow=True)
                 if state == "Complete":
                     display(text)
@@ -730,6 +745,7 @@ def main():
                 scene_count = 0
                 status.set(f"{live_label}  •  Read only")
                 render(live_text, "Waiting for the first description…")
+                progress.configure(maximum=60)
                 progress.pack(fill="x")
                 live_text.pack(fill="both", expand=True)
                 track_watch(g)
