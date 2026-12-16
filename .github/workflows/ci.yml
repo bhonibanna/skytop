@@ -76,8 +76,19 @@ jobs:
         shell: powershell
         run: |
           .\tools\build-installer.ps1 -TestCertificate
+          $wizard = Start-Process -FilePath .\Skytop-Setup.exe -PassThru
+          try {
+            if (!$wizard.WaitForInputIdle(10000)) { throw "Setup window unavailable" }
+            $wizard.Refresh()
+            if (!$wizard.MainWindowHandle -or $wizard.MainWindowTitle -notlike 'Skytop*Windows setup') {
+              throw "Windows setup title unavailable"
+            }
+            if (!$wizard.CloseMainWindow() -or !$wizard.WaitForExit(5000)) { throw "Setup did not close" }
+          } finally {
+            if (!$wizard.HasExited) { $wizard.Kill() }
+          }
           $dest = Join-Path $env:RUNNER_TEMP "Skytop signed smoke"
-          .\Skytop-Setup.exe $dest
-          if ($LASTEXITCODE) { throw "Setup failed" }
+          $setup = Start-Process -FilePath .\Skytop-Setup.exe -ArgumentList ('"' + $dest + '"') -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup failed" }
           & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import live, workflow, duplex; from skytop.watch import row_engine; assert row_engine()"
           if ($LASTEXITCODE) { throw "Installed imports failed" }

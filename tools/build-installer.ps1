@@ -16,7 +16,7 @@ try {
     python "$PSScriptRoot\package_preview.py" $zip
     if ($LASTEXITCODE) { throw 'Packaging failed' }
     $out = Join-Path $temp 'Skytop-Setup.exe'
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:exe "/out:$out" /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,preview" "$PSScriptRoot\Setup.cs"
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:winexe "/out:$out" /reference:System.IO.Compression.FileSystem.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/resource:$zip,preview" "$PSScriptRoot\Setup.cs"
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     $options = @{}
     if ($TestCertificate) {
