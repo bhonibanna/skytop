@@ -121,3 +121,9 @@ Enable **Speak Watch** before confirming Watch to hear completed descriptions th
 The floating dock chooses a corner of the current monitor's work area, with the taskbar excluded. For approved edits it prefers a corner away from the intended click or editor. Returning to the main panel restores its earlier geometry. If a target is obscured the action still fails closed.
 
 After consent, Ask and Watch start an empty network worker while waiting for focus. No screenshot is taken or transmitted during startup. Run `python -m benchmarks.responsiveness` to compare the median time to the first draft with and without this overlap. Six alternating samples per mode use a stable synthetic target, a generated card and a local HTTP fixture with a 120 ms delay between two reply chunks. These timings exclude actual desktop capture, GUI paint, remote networks and model inference.
+
+### Talk with Notepad (experimental)
+
+Use headphones in a private room. Select a streaming vision model, choose **Talk**, confirm and focus a disposable Notepad editor. Windows shared speech recognition stays active between turns. Interrupt with a new phrase during inference or playback. Say “stop listening” or press Ctrl+Alt+Esc. Use the shortcut if recognition fails. “Plan edit add a heading” closes Talk and fills Instruction for review. Ask requires separate consent and every edit requires approval.
+
+Talk sends final transcripts, a fresh editor image per request and the last three completed text exchanges to the chosen provider (eight requests, two-minute session budget). Skytop uses Windows speech services and sends no raw audio to the vision model. Nearby voices and speaker echo may be recognized. No echo cancellation or speaker identification. Streamed sentences can play before an error is detected. Stop cannot retract sent content or played sound. Native calls may delay cancellation. Use synthetic data only.

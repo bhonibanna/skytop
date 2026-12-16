@@ -153,3 +153,44 @@ class Narrator:
             self.latest = None
             self.condition.notify()
         self.thread.join(.15)
+
+
+def converse(capture, valid, config, native, show):
+    """Keep one shared dictation grammar active during inference and playback."""
+    import win32com.client as com
+    import pythoncom
+    from .conversation import Input, run
+
+    source = Input(show)
+
+    class Events:
+        def OnPhraseStart(self, *args):
+            source.onset()
+
+        def OnHypothesis(self, StreamNumber, StreamPosition, Result):
+            source.partial(com.Dispatch(Result).PhraseInfo.GetText()[:2000])
+
+        def OnRecognition(self, StreamNumber, StreamPosition, RecognitionType, Result):
+            source.final(com.Dispatch(Result).PhraseInfo.GetText())
+
+    if not _audio.acquire(timeout=1):
+        raise RuntimeError("Voice busy")
+    try:
+        context = com.Dispatch("SAPI.SpSharedRecoContext")
+        speaker = com.Dispatch("SAPI.SpVoice")
+        listener = com.WithEvents(context, Events)
+        try:
+            grammar = context.CreateGrammar(1)
+            grammar.DictationLoad()
+            if not valid():
+                return
+            grammar.DictationSetState(1)
+            try:
+                return run(source, pythoncom.PumpWaitingMessages, speaker, capture,
+                           valid, config, native, show)
+            finally:
+                grammar.DictationSetState(0)
+        finally:
+            listener.close()
+    finally:
+        _audio.release()

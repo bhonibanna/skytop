@@ -544,6 +544,45 @@ def main():
         preview.image = ImageTk.PhotoImage(crop)
         preview.configure(image=preview.image)
 
+    def talk():
+        stop()
+        g = session.generation
+        endpoint, selected = base.get().strip(), name.get().strip()
+        protocol = native.get()
+        try:
+            model.endpoint_url(endpoint)
+            if not selected:
+                raise ValueError("Enter a vision model.")
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        if not messagebox.askyesno("Talk with Notepad",
+                f"Enable Windows speech recognition for up to 2 minutes after focus? "
+                f"Send up to 8 images of the first stable Notepad editor you focus, "
+                f"recognized phrases including nearby speech and up to 3 prior exchanges "
+                f"to {selected} at {endpoint}. Replies play aloud as they stream. "
+                "Use headphones and disposable text. Ctrl+Alt+Esc stops Talk.",
+                default="no") or g != session.generation:
+            return
+        key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
+
+        def chat(target):
+            def valid():
+                return session.generation == g and desktop.identify() == target
+
+            def show(state, text):
+                events.put(("talk", g, (state, text)))
+
+            show("Starting", "Connecting to Windows speech…")
+            staged = voice.converse(lambda: desktop.capture(target), valid,
+                                    (endpoint, selected, key), protocol, show)
+            if staged and valid():
+                events.put(("staged", g, staged))
+            else:
+                events.put(("done", g, "Talk ended. Microphone session closed."))
+        display("")
+        launch(g, chat, tall=True)
+
     def sound(listen, duplex=False):
         stop()
         g = session.generation
@@ -589,6 +628,20 @@ def main():
                     root.deiconify()
                     root.lift()
                     entry.focus_force()
+                continue
+            if kind == "talk":
+                state, text = data
+                activity.set("Mic on • Talk")
+                status.set("Notepad  •  " + state)
+                render(live_text, text, follow=True)
+                if state == "Complete":
+                    display(text)
+                continue
+            if kind == "staged":
+                compact(False)
+                activity.set("Idle")
+                instruction.set(data)
+                status.set("Talk ended. Review the instruction, then choose Ask.")
                 continue
             if kind == "watch_start":
                 watching = time.monotonic()
@@ -700,6 +753,7 @@ def main():
     ttk.Checkbutton(row, text="Stream Ask", variable=stream_ask).pack(side="left", padx=4)
     approve = ttk.Button(controls, width=12, text="Review edit", command=run_action, state="disabled")
     approve.pack(side="right")
+    ttk.Button(controls, text="Talk", command=talk, style="Primary.TButton").pack(side="left")
     ttk.Button(audio, text="Listen 12s", command=lambda: sound(True)).pack(side="left")
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
