@@ -36,3 +36,18 @@ class Commands(unittest.TestCase):
         self.assertFalse(hf.handle("HEARD stop listening", table, lambda: False, Mock(), execute))
         self.assertFalse(hf.handle("HEARD open paint", table, lambda: True, Mock(), execute))
         self.assertEqual(execute.call_count, 2)
+
+    def test_browser_session(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        chrome = Path("Google Chrome/chrome.exe")
+        commands = hf.vocabulary(dict(hf.catalog([]), chrome=("chrome", None)))
+        with patch.object(hf.subprocess, "Popen") as launch:
+            execute = hf.BrowserSession(chrome, lambda: False)
+            for line in ("HEARD open chrome", "HEARD open youtube"):
+                self.assertTrue(hf.handle(line, commands, lambda: False, Mock(), execute))
+            self.assertEqual([c.args[0] for c in launch.call_args_list],
+                [[str(chrome)], [str(chrome), "--new-tab", hf.SITES["youtube"]]])
+            with self.assertRaises(ValueError):
+                execute(("site", "file:///unknown"))
+            self.assertEqual(launch.call_count, 2)

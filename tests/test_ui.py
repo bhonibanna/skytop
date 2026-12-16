@@ -350,10 +350,42 @@ def check(root):
         for child in w.winfo_children():
             yield child
             yield from walk(child)
-    seen.extend(w for w in walk(root) if isinstance(w, tk.Button) and w.cget("text") == "Disconnect")
+    seen.extend(w for w in walk(root) if w.winfo_class()=="TButton" and w.cget("text") == "Disconnect")
     root.destroy()
 with patch.object(app.free_cloud, "load", return_value="fixture"), patch.object(app, "emergency", lambda s,e,r:r.put((True, False))), patch.object(tk.Tk, "mainloop", check):
     app.main()
 assert seen
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=15)
+
+    def test_auto_voice_without_dock_or_second_prompt(self):
+        script = """
+import tkinter as tk
+from unittest.mock import patch
+from skytop import app
+import time
+seen = []
+original = tk.Tk.mainloop
+def listen(stopped, notify, meter, continuous):
+    seen.append(continuous)
+    notify("Listening fixture")
+    while not stopped():
+        time.sleep(.02)
+    return "Stopped"
+def loop(root):
+    def inspect():
+        def walk(w):
+            for child in w.winfo_children():
+                yield child
+                yield from walk(child)
+        shown = [w.cget("text") for w in walk(root) if w.winfo_ismapped() and "text" in w.keys()]
+        seen.append("Listening fixture" in shown and "STOP  Ctrl+Alt+Esc" in shown and "Send" not in shown)
+        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+    root.after(500, inspect)
+    original(root)
+with patch.object(app.handsfree,"voice_on_open",return_value=True), patch.object(app.handsfree,"listen",listen), patch.object(app,"emergency",lambda s,e,r:r.put((True, True))), patch.object(app.messagebox,"askokcancel") as prompt, patch.object(tk.Tk,"mainloop",loop):
+    app.main()
+    prompt.assert_not_called()
+assert seen == [True, True], seen
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=15)

@@ -32,6 +32,12 @@ check = subprocess.run([str(helper), "--test-catalog"], input=("|".join(commands
     capture_output=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
 print("VOICE_CATALOG_TEST", check.returncode, check.stdout.decode(errors="replace")[:120])
 assert check.returncode == 0
+commands["open chrome"] = ("chrome", None)
+stream = subprocess.run([str(helper), "--test-stream"], input=("|".join(commands)+"\n").encode(),
+    capture_output=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
+heard = [line for line in stream.stdout.decode().splitlines() if line.startswith("HEARD ")]
+print("STREAM_CHECK", stream.returncode, heard, stream.stdout.decode().splitlines()[-6:])
+assert stream.returncode == 0 and heard == ["HEARD open chrome", "HEARD open youtube"]
 import multiprocessing
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)

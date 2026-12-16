@@ -28,6 +28,52 @@ ERRORS = {"ENGINE": "No English speech engine. Install English (US) Speech in Wi
           "ENDED": "Windows stopped listening. Check your input device."}
 
 
+def voice_on_open():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Skytop") as key:
+            return winreg.QueryValueEx(key, "VoiceOnOpen") == (1, winreg.REG_DWORD)
+    except (ImportError, OSError):
+        return False
+
+
+def remember_voice(enabled):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Skytop") as key:
+        winreg.SetValueEx(key, "VoiceOnOpen", 0, winreg.REG_DWORD, int(enabled))
+
+
+def find_chrome():
+    for env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        root = Path(os.environ.get(env, ""))
+        path = root / "Google" / "Chrome" / "Application" / "chrome.exe"
+        if root.is_absolute() and path.is_file():
+            return path
+    return None
+
+
+class BrowserSession:
+    """Pin subsequent approved sites to the browser explicitly opened this session."""
+    def __init__(self, chrome, stopped):
+        self.chrome = chrome
+        self.selected = None
+        self.stopped = stopped
+
+    def __call__(self, action):
+        if self.stopped():
+            return
+        kind, value = action
+        if kind == "chrome" and self.chrome:
+            subprocess.Popen([str(self.chrome)], cwd=self.chrome.parent)
+            self.selected = self.chrome
+        elif kind == "site" and self.selected and value in SITES.values():
+            subprocess.Popen([str(self.selected), "--new-tab", value], cwd=self.selected.parent)
+        else:
+            perform(action, self.stopped)
+            if kind == "installed":
+                self.selected = None
+
+
 def normalize(text):
     return " ".join(text.casefold().split()).rstrip(".!?")
 
@@ -90,7 +136,7 @@ def perform(action, stopped=lambda: False):
     elif kind == "site" and value in SITES.values():
         os.startfile(value)
     elif kind == "installed":
-        value.InvokeVerb("open")
+        value.InvokeVerb()
     elif kind == "window" and value in WINDOWS.values():
         import win32gui as gui
         import win32process
@@ -120,12 +166,14 @@ def handle(line, commands, stopped, notify, execute=perform):
                 notify("Heard “"+phrase+"” • Listening for another command")
             except Exception:
                 notify("Heard “"+phrase+"” but Windows could not perform it.")
+    elif line.startswith("UNSURE "):
+        notify("Not sure I heard “"+line[7:60]+"”. Nothing opened. Try again.")
     elif line == "MISS":
         notify("Not clear enough. Try “open Chrome” near the mic.")
     return True
 
 
-def listen(stopped, notify, meter):
+def listen(stopped, notify, meter, continuous=False):
     import pythoncom
     import win32com.client as com
     from .voice import _audio
@@ -142,7 +190,7 @@ def listen(stopped, notify, meter):
         except Exception:
             entries = catalog([])
         try:
-            return session(helper, entries, stopped, notify, meter)
+            return session(helper, entries, stopped, notify, meter, continuous)
         finally:
             entries.clear()
             folder = None
@@ -151,9 +199,13 @@ def listen(stopped, notify, meter):
         _audio.release()
 
 
-def session(helper, entries, stopped, notify, meter):
+def session(helper, entries, stopped, notify, meter, continuous=False):
     if stopped():
         return "Stopped."
+    chrome = find_chrome()
+    if chrome:
+        entries["chrome"] = entries["google chrome"] = ("chrome", None)
+    execute = BrowserSession(chrome, stopped)
     commands = vocabulary(entries)
     with subprocess.Popen([str(helper)], cwd=helper.parent, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -174,13 +226,14 @@ def session(helper, entries, stopped, notify, meter):
             deadline = time.monotonic()+15
             ready = None
             signal = False
+            warned = False
             last = ""
             previous = 0
             while not stopped() and time.monotonic() < deadline:
                 now = time.monotonic()
-                if ready and not signal and now-ready > 6:
+                if ready and not signal and not warned and now-ready > 6:
                     notify("No mic signal. Check Windows Settings → Sound → Input.")
-                    signal = True
+                    warned = True
                 try:
                     received, line = lines.get(timeout=.08)
                     if line.startswith("HEARD ") and now-received > 1 and line != "HEARD stop listening":
@@ -191,11 +244,13 @@ def session(helper, entries, stopped, notify, meter):
                     return ERRORS[line]
                 if line.startswith("READY "):
                     ready = now
-                    deadline = now+120
+                    deadline = float("inf") if continuous else now+120
                     example = "Chrome" if "chrome" in entries else "Downloads"
                     notify(f"Listening ({line[6:]}) • Say “open {example}” or “stop listening”")
                 elif line.startswith("LEVEL "):
                     value = max(0, min(100, int(line[6:])))
+                    if warned and not signal and value > 2:
+                        notify("Mic signal detected. Say open Chrome.")
                     signal |= value > 2
                     meter(value)
                 elif ready:
@@ -203,7 +258,7 @@ def session(helper, entries, stopped, notify, meter):
                         if line == last and now-previous < 1.5:
                             continue
                         last, previous = line, now
-                    if not handle(line, commands, stopped, notify, lambda a: perform(a, stopped)):
+                    if not handle(line, commands, stopped, notify, execute):
                         return "Microphone off."
             return "Microphone off." if ready else "Speech engine took too long to start."
         finally:

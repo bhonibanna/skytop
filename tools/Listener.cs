@@ -16,6 +16,7 @@ class Listener {
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.InputEncoding = new UTF8Encoding(false);
         bool test = args.Length == 1 && (args[0] == "--test" || args[0] == "--test-catalog");
+        bool stream = args.Length == 1 && args[0] == "--test-stream";
         string stage = "ENGINE";
         try {
             var info = SpeechRecognitionEngine.InstalledRecognizers()
@@ -31,7 +32,17 @@ class Listener {
                 var builder = new GrammarBuilder();
                 builder.Culture = info.Culture;
                 builder.Append(new Choices(vocabulary));
-                engine.LoadGrammar(new Grammar(builder));
+                var grammar = new Grammar(builder);
+                engine.LoadGrammar(grammar);
+                // Keep the short everyday phrases prominent even in a large catalog.
+                var favorites = vocabulary.Where(x => new [] {"open chrome", "open google chrome",
+                    "open youtube", "open you tube", "open downloads", "stop listening"}.Contains(x)).ToArray();
+                if (!test && favorites.Length > 0) {
+                    var fast = new GrammarBuilder();
+                    fast.Culture = info.Culture;
+                    fast.Append(new Choices(favorites));
+                    engine.LoadGrammar(new Grammar(fast) { Priority = 2 });
+                }
                 engine.EndSilenceTimeout = TimeSpan.FromMilliseconds(350);
                 if (test) {
                     stage = "SYNTH";
@@ -47,8 +58,25 @@ class Listener {
                     Emit(sample == null ? "NO_MATCH" : "TEST " + sample.Text + " " + sample.Confidence);
                     return sample != null && sample.Text == "open notepad" ? 0 : 3;
                 }
-                stage = "MIC";
-                engine.SetInputToDefaultAudioDevice();
+                if (stream) {
+                    stage = "SYNTH";
+                    using (var voice = new SpeechSynthesizer()) {
+                        voice.SetOutputToWaveStream(wave);
+                        var prompt = new PromptBuilder();
+                        prompt.AppendText("Open Chrome.");
+                        prompt.AppendBreak(TimeSpan.FromSeconds(1.3));
+                        prompt.AppendText("Open YouTube.");
+                        prompt.AppendBreak(TimeSpan.FromSeconds(1));
+                        voice.Speak(prompt);
+                        voice.SetOutputToNull();
+                    }
+                    wave.Position = 0;
+                    engine.SetInputToWaveStream(wave);
+                } else {
+                    stage = "MIC";
+                    engine.SetInputToDefaultAudioDevice();
+                }
+                var done = new ManualResetEvent(false);
                 int last = 0;
                 engine.AudioLevelUpdated += (sender,e) => {
                     int now = Environment.TickCount;
@@ -57,16 +85,20 @@ class Listener {
                         Emit("LEVEL " + e.AudioLevel);
                     }
                 };
-                engine.SpeechRecognitionRejected += (sender,e) => Emit("MISS");
+                engine.SpeechRecognitionRejected += (sender,e) => {
+                    Emit(e.Result == null || String.IsNullOrWhiteSpace(e.Result.Text) ? "MISS" :
+                        "UNSURE " + e.Result.Text.ToLowerInvariant());
+                };
                 engine.SpeechRecognized += (sender,e) => {
                     string phrase = e.Result.Text.ToLowerInvariant();
-                    if (phrase == "stop listening" || e.Result.Confidence >= 0.70f)
+                    if (phrase == "stop listening" || e.Result.Confidence >= (favorites.Contains(phrase) ? 0.48f : 0.70f))
                         Emit("HEARD " + phrase);
-                    else Emit("MISS");
+                    else Emit("UNSURE " + phrase);
                 };
-                engine.RecognizeCompleted += (sender,e) => Emit("ENDED");
+                engine.RecognizeCompleted += (sender,e) => { Emit("ENDED"); done.Set(); };
                 engine.RecognizeAsync(RecognizeMode.Multiple);
                 Emit("READY " + info.Culture.Name);
+                if (stream) return done.WaitOne(20000) ? 0 : 4;
                 // Parent closes stdin on cancellation or exit.
                 Console.ReadLine();
                 engine.RecognizeAsyncCancel();

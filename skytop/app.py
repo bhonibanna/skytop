@@ -36,6 +36,9 @@ def emergency(session, events, ready):
 def main():
     desktop.setup()
     root = tk.Tk()
+    automatic = handsfree.voice_on_open()
+    if automatic:
+        root.withdraw()
     root.title("Skytop   /   Workspace")
     from .shell import decorate
     root.after_idle(lambda: decorate(root))
@@ -321,7 +324,11 @@ def main():
 
     def stop_if_hidden(event):
         if event.widget == root and not panel.winfo_manager() and not dock.winfo_manager():
-            root.after_idle(stop)
+            generation = session.generation
+            def verify_hidden():
+                if session.generation == generation and not root.winfo_ismapped():
+                    stop()
+            root.after_idle(verify_hidden)
 
     root.bind("<Unmap>", stop_if_hidden)
 
@@ -573,7 +580,7 @@ def main():
         advisor.set("")
         for widget in (*model_fields, endpoint, ollama):
             widget.configure(state="disabled")
-        connect.config(text="Disconnect")
+        connect.config(text="Options")
         cloud_button.config(text="Disconnect")
         activity.set("Free AI")
         status.set("ChatGPT selected. Workspace → Test model." if plan else
@@ -596,7 +603,7 @@ def main():
                 widget.configure(state="normal")
             for var, old in zip((base, name, advisor, native), prior):
                 var.set(old)
-            connect.config(text="AI options")
+            connect.config(text="Options")
             cloud_button.config(text="AI options")
             status.set("Codex disconnected." if plan else "Disconnected locally. Revoke the key on OpenRouter to invalidate it.")
             return
@@ -647,10 +654,16 @@ def main():
         threading.Thread(target=verify, daemon=True).start()
 
     def options():
-        if free_key:
-            cloud_login()
-            return
         menu = tk.Menu(root, tearoff=False)
+        menu.add_command(label="Disable hands-free startup" if automatic else "Enable hands-free startup…",
+                         command=toggle_autostart)
+        menu.add_command(label="Windows microphone permissions", command=lambda: os.startfile("ms-settings:privacy-microphone"))
+        menu.add_command(label="Windows sound input", command=lambda: os.startfile("ms-settings:sound"))
+        menu.add_separator()
+        if free_key:
+            menu.add_command(label="Disconnect provider", command=cloud_login)
+            menu.tk_popup(root.winfo_pointerx(), root.winfo_pointery())
+            return
         menu.add_command(label="Local commands  •  No login", command=lambda: status.set(access.HELP))
         menu.add_command(label="ChatGPT via installed Codex…", command=select_plan)
         menu.add_command(label="OpenRouter free models…", command=cloud_login)
@@ -1209,6 +1222,25 @@ def main():
 
     voice_generation = None
 
+    def toggle_autostart():
+        nonlocal automatic
+        if not automatic and not messagebox.askokcancel("Hands-free mode",
+                "Allow the microphone each time Skytop opens until stopped? Nearby voices can open "
+                "apps and websites, scroll or change windows. Say stop listening or use Ctrl+Alt+Esc.",
+                default="cancel"):
+            return
+        try:
+            handsfree.remember_voice(not automatic)
+        except OSError:
+            status.set("Could not save microphone preference.")
+            return
+        automatic = not automatic
+        if automatic:
+            commands()
+        else:
+            stop()
+            status.set("Automatic listening disabled.")
+
     def commands():
         nonlocal voice_generation
         if voice_generation == session.generation:
@@ -1216,11 +1248,11 @@ def main():
             return
         stop()
         g = session.generation
-        if not messagebox.askokcancel("Hands-free commands",
+        if (not automatic and not messagebox.askokcancel("Hands-free commands",
                 "Listen on your default microphone for 2 minutes? Nearby speech can open installed "
                 "apps, folders and supported websites, scroll or resize the active window. "
                 "Skytop sends no audio or screenshots to an AI provider. "
-                "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel") or g != session.generation:
+                "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel")) or g != session.generation:
             return
         voice_generation = g
         compact(True, tall=True)
@@ -1233,7 +1265,7 @@ def main():
             try:
                 message = handsfree.listen(lambda: session.generation != g,
                     lambda text: events.put(("tick", g, text)),
-                    lambda value: events.put(("voice_meter", g, value)))
+                    lambda value: events.put(("voice_meter", g, value)), continuous=automatic)
             except Exception:
                 message = "Private speech listener could not start. Check speech language and microphone."
             events.put(("voice_end", g, message))
@@ -1286,6 +1318,10 @@ def main():
             if kind == "voice_end":
                 stop()
                 status.set(data)
+                if data == handsfree.ERRORS["MIC"] and messagebox.askyesno("Microphone unavailable",
+                        "Open Windows microphone settings? Check microphone access and access for desktop apps.",
+                        default="no"):
+                    os.startfile("ms-settings:privacy-microphone")
                 continue
             if kind == "local_phrase":
                 activity.set("Idle")
@@ -1358,6 +1394,9 @@ def main():
             if kind == "summon":
                 if voice_generation == g:
                     stop()
+                    continue
+                if automatic and dock.winfo_manager() and activity.get() == "Idle" and not root.tk.call("grab", "current", root._w):
+                    commands()
                     continue
                 if text_switch is not None:
                     text_switch.set()
@@ -1606,7 +1645,7 @@ def main():
 
     button(top, "Stop", stop, "#732E46")
     button(top, "Workspace", lambda: switch(False))
-    connect = button(top, "AI options", options)
+    connect = button(top, "Options", options)
     button(line, "Dock", lambda: switch(True))
     compose = tk.Frame(dock, bg="#243B53", padx=6, pady=5)
     compose.pack(fill="x", pady=(8, 4))
@@ -1696,7 +1735,11 @@ def main():
     if saved:
         use_free(saved)
     switch(True)
-    if not saved:
+    if automatic:
+        commands()
+        root.deiconify()
+        root.after_idle(lambda: desktop.position_dock(root))
+    elif not saved:
         status.set("Click Voice and say “open Downloads”. No app selection needed.")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
