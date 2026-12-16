@@ -55,3 +55,5 @@ Native button coverage uses an owned Win32 button with ID 107, resolves it using
 - [ ] Interrupt a slow response before its first token and during audible speech. Measure onset to silence and onset to replacement transcript. Verify no superseded speech resumes. Repeat with speakers to characterize echo and false triggers.
 - [ ] Say “plan edit add a title”. Confirm the instruction is staged only. Verify the next Ask prompts for sharing again.
 - [ ] Change the caret during planning and review. Verify no stale proposal appears. With replan enabled check for at most two images, fresh review, and separate manual approval. A second change must cancel.
+
+The automated test in tests/test_talk_stream.py interrupts a local HTTP stream after its first sentence, then runs a replacement turn on both protocols. Windows directs actual SAPI speech to memory. Simulated recognition events do not measure physical microphone onset or audible stop time.

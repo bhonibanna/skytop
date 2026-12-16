@@ -76,22 +76,23 @@ def run(source, pump, speaker, capture, valid, config, native, show,
                 speaker.Speak(chunk, 1 | 16)
             spoken = end
 
-        finished = False
-        try:
-            with transport() as worker:
+        # Purge audio before waiting for a blocked provider process to exit.
+        with transport() as worker:
+            finished = False
+            try:
                 reply = worker.query((*config, prompt), frame, native, interrupted, progress)
                 progress(reply, None, True)
-            while not interrupted():
-                if speaker.WaitUntilDone(15):
-                    finished = not interrupted()
-                    break
-            if finished:
-                history = (history + [(phrase, reply)])[-3:]
-                show("Complete", reply)
-        except InterruptedError:
-            if source.version == version and active():
-                raise
-        finally:
-            if not finished:
-                speaker.Speak("", 1 | 2 | 16)
+                while not interrupted():
+                    if speaker.WaitUntilDone(15):
+                        finished = not interrupted()
+                        break
+                if finished:
+                    history = (history + [(phrase, reply)])[-3:]
+                    show("Complete", reply)
+            except InterruptedError:
+                if source.version == version and active():
+                    raise
+            finally:
+                if not finished:
+                    speaker.Speak("", 1 | 2 | 16)
     return None
