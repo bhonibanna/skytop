@@ -36,6 +36,7 @@ commands["open chrome"] = ("chrome", None)
 stream = subprocess.run([str(helper), "--test-stream"], input=("|".join(commands)+"\n").encode(),
     capture_output=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
 peaks = [int(line[5:]) for line in stream.stdout.decode().splitlines() if line.startswith("PEAK ")]
+print("STREAM_RESULT", stream.returncode, stream.stdout.decode()[:650], stream.stderr.decode(errors="replace")[:250])
 print("MIC_STREAM", len(peaks), max(peaks, default=0))
 assert peaks and max(peaks) > 120
 heard = [line for line in stream.stdout.decode().splitlines() if line.startswith("HEARD ")]

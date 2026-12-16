@@ -79,6 +79,7 @@ class Listener {
                         voice.SetOutputToNull();
                     }
                     wave.Position = 0;
+                    Emit("PCM_BYTES " + wave.Length);
                 }
                 stage="MIC";
                 var source=new MicStream(input,stream ? wave : null,Emit);
@@ -94,7 +95,7 @@ class Listener {
                         Emit("HEARD " + phrase);
                     else Emit("UNSURE " + phrase);
                 };
-                engine.RecognizeCompleted += (sender,e) => { Emit("ENDED"); done.Set(); };
+                engine.RecognizeCompleted += (sender,e) => { if (stream && e.Error != null) Emit(e.Error.GetType().Name); Emit("ENDED"); done.Set(); };
                 engine.RecognizeAsync(RecognizeMode.Multiple);
                 Emit("READY " + info.Culture.Name);
                 if (stream) return done.WaitOne(20000) ? 0 : 4;
@@ -103,6 +104,6 @@ class Listener {
                 engine.RecognizeAsyncCancel();
             }
             return 0;
-        } catch { Emit(stage); return 1; }
+        } catch (Exception error) { if (stream) Emit(error.ToString()); Emit(stage); return 1; }
     }
 }

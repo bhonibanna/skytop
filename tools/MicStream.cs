@@ -138,9 +138,13 @@ sealed class MicStream : Stream {
     public override bool CanRead {get{return true;}}
     public override bool CanWrite {get{return false;}}
     public override bool CanSeek {get{return false;}}
-    public override long Position {get{return position;} set{throw new NotSupportedException();}}
-    public override long Length {get{return long.MaxValue;}}
-    public override long Seek(long n,SeekOrigin origin){throw new NotSupportedException();}
+    public override long Position {get{return position;} set{Seek(value,SeekOrigin.Begin);}}
+    public override long Length {get{return fixture == null ? 32000L*60*60*24 : fixture.Length;}}
+    public override long Seek(long n,SeekOrigin origin) {
+        long next = origin==SeekOrigin.Begin ? n : (origin==SeekOrigin.Current ? position : Length)+n;
+        if (next!=position) throw new NotSupportedException();
+        return position;
+    }
     public override void SetLength(long n){throw new NotSupportedException();}
     public override void Write(byte[] b,int o,int n){throw new NotSupportedException();}
     public override void Flush(){}
