@@ -5,6 +5,17 @@ import time
 from .transport import Transport
 
 
+class SwitchToText(Exception):
+    """Unwind playback and dictation before transferring focus to the dock."""
+
+
+class Budget:
+    def __init__(self, clock=time.monotonic):
+        self.deadline = clock() + 120
+        self.history = []
+        self.count = 0
+
+
 class Input:
     def __init__(self, show):
         self.show = show
@@ -30,17 +41,15 @@ class Input:
 
 
 def run(source, pump, speaker, capture, valid, config, native, show,
-        transport=Transport, clock=time.monotonic, sleep=time.sleep):
-    deadline = clock() + 120
-    history = []
-    count = 0
+        transport=Transport, clock=time.monotonic, sleep=time.sleep, budget=None):
+    budget = budget or Budget(clock)
 
     def active():
         pump()
-        return not source.stop and clock() < deadline and valid()
+        return not source.stop and clock() < budget.deadline and valid()
 
-    while count < 8 and active():
-        show("Listening", "Ask about Notepad or say “stop listening”.")
+    while budget.count < 8 and active():
+        show("Listening", "Ask about this window or say “stop listening”.")
         while source.pending is None and active():
             sleep(.015)
         if not active():
@@ -59,8 +68,8 @@ def run(source, pump, speaker, capture, valid, config, native, show,
             continue
         prompt = json.dumps({"task": "Answer the current question briefly for spoken playback. "
                              "Use prior exchanges only as context. Never perform edits.",
-                             "history": history, "question": phrase})
-        count += 1
+                             "history": budget.history, "question": phrase})
+        budget.count += 1
         spoken = 0
 
         def progress(text, _, final=False):
@@ -87,7 +96,7 @@ def run(source, pump, speaker, capture, valid, config, native, show,
                         finished = not interrupted()
                         break
                 if finished:
-                    history = (history + [(phrase, reply)])[-3:]
+                    budget.history = (budget.history + [(phrase, reply)])[-3:]
                     show("Complete", reply)
             except InterruptedError:
                 if source.version == version and active():

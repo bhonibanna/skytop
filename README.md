@@ -143,3 +143,5 @@ Install x64 MSVC Rust (rustc on PATH) alongside Visual Studio before running nat
 ### Talk / Watch window selection
 
 In settings choose Notepad, Paint or Calculator before starting Talk or Watch. Confirm the provider and focus the chosen app. Notepad shares its editor only. Paint and Calculator share the entire client area, including visible file content or history, scaled to fit 1600 × 1000. Use disposable data. These sessions use Windows Graphics Capture and refuse unsupported window hosts. Focus changes, resizing or closing the bound window can end the session. Switching apps requires fresh consent. Ask and spoken edit staging remain restricted to Notepad.
+
+During Talk, press Ctrl+Alt+Space (when registered) to interrupt and type. Wait for **Mic off**. Skytop closes its recognition grammar before focusing the text field. Other Windows microphone consumers may still be active. Enter a correction up to 2000 characters, press Enter, then refocus the original window within eight seconds to resume recognition and share the next frame. The original session deadline, request count and completed exchanges carry over. Ctrl+Alt+Esc cancels instead.

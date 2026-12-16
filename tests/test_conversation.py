@@ -82,3 +82,29 @@ class Chat(unittest.TestCase):
         self.chat()
         self.assertEqual(len(self.requests), 8)
         self.assertEqual([p[0] for p in self.requests[-1]["history"]], ["4", "5", "6"])
+
+    def test_switch_unwinds_and_preserves_budget(self):
+        from contextlib import nullcontext
+        from skytop.conversation import Budget, SwitchToText
+        budget = Budget(lambda: 0)
+        budget.count = 6
+        budget.history = [("earlier", "answer")]
+        def pump():
+            if self.speaker.Speak.called:
+                raise SwitchToText()
+        def turn(pump):
+            run(self.source, pump, self.speaker, self.capture, lambda: True,
+                ("url", "name", ""), False, self.show,
+                lambda: nullcontext(Mock(query=self.query)), lambda: self.now,
+                budget=budget)
+        with self.assertRaises(SwitchToText):
+            turn(pump)
+        self.speaker.Speak.assert_called_with("", 19)
+        self.assertEqual(budget.count, 7)
+        self.assertEqual(budget.history, [("earlier", "answer")])
+        self.source.final("typed correction")
+        turn(lambda: None)
+        self.assertEqual(budget.count, 8)
+        self.assertEqual(self.requests[-1]["question"], "typed correction")
+        self.assertEqual(self.requests[-1]["history"], [["earlier", "answer"]])
+        self.assertEqual(budget.deadline, 120)

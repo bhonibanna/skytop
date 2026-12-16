@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
+from .conversation import Budget, SwitchToText
 from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
 from . import desktop, model, watch, voice, diagnostics, inspect_window, calculator
@@ -141,6 +142,22 @@ def main():
     output.pack(fill="both", expand=True, pady=(0, 12))
     watching = None
     scene_count = 0
+    text_switch = None
+    correction = ttk.Entry(root)
+    correction_queue = None
+
+    def submit_correction(_):
+        nonlocal correction_queue
+        text = correction.get().strip()
+        if correction_queue is not None and 0 < len(text) <= 2000:
+            correction_queue.put_nowait(text)
+            correction_queue = None
+            correction.delete(0, "end")
+            correction.pack_forget()
+            status.set(f"Refocus the same {live_label} window to resume Talk.")
+        return "break"
+
+    correction.bind("<Return>", submit_correction)
     saved_size = expanded
     pending = None
     continuation = None
@@ -165,7 +182,7 @@ def main():
         render(output, text)
 
     def compact(active, *, tall=False, avoid=None, point=None):
-        nonlocal saved_size, watching
+        nonlocal saved_size, watching, correction_queue, text_switch
         if active:
             if panel.winfo_manager():
                 saved_size = root.geometry()
@@ -180,6 +197,9 @@ def main():
                 # An unavailable monitor must never take down the Stop control.
                 root.geometry(saved_size)
         else:
+            text_switch = correction_queue = None
+            correction.delete(0, "end")
+            correction.pack_forget()
             watching = None
             progress.pack_forget()
             live_text.pack_forget()
@@ -565,6 +585,7 @@ def main():
         preview.configure(image=preview.image)
 
     def talk():
+        nonlocal text_switch
         stop()
         g = session.generation
         endpoint, selected = base.get().strip(), name.get().strip()
@@ -580,12 +601,14 @@ def main():
         if not messagebox.askyesno(f"Talk with {view.app}",
                 f"Enable Windows speech recognition for up to 2 minutes after focus? "
                 f"Send up to 8 images of the first stable {view.region} you focus, "
-                f"recognized phrases including nearby speech and up to 3 prior exchanges "
+                f"typed corrections, recognized phrases including nearby speech and up to 3 prior exchanges "
                 f"to {selected} at {endpoint}. Replies play aloud as they stream. "
                 "Use headphones and disposable text. Ctrl+Alt+Esc stops Talk.",
                 default="no") or g != session.generation:
             return
         key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
+
+        switch = text_switch = threading.Event()
 
         def chat(target):
             def valid():
@@ -594,9 +617,35 @@ def main():
             def show(state, text):
                 events.put(("talk", g, (state, text)))
 
-            show("Starting", "Connecting to Windows speech…")
-            staged = voice.converse(lambda: view.sample(target, lambda: not valid()), valid,
-                                    (endpoint, selected, key), protocol, show)
+            budget = Budget()
+            initial = None
+
+            def ended():
+                return session.generation != g or time.monotonic() >= budget.deadline
+
+            staged = None
+            while not ended() and budget.count < 8:
+                show("Starting", "Ctrl+Alt+Space to type" if shortcuts[1] else "Starting speech…")
+                try:
+                    staged = voice.converse(lambda: view.sample(target, lambda: not valid()), valid,
+                                            (endpoint, selected, key), protocol, show,
+                                            switch, budget, initial)
+                    break
+                except SwitchToText:
+                    if ended() or budget.count >= 8:
+                        break
+                    inbox = queue.Queue(maxsize=1)
+                    events.put(("correct", g, inbox))
+                    while not ended():
+                        try:
+                            initial = inbox.get(timeout=.05)
+                            break
+                        except queue.Empty:
+                            continue
+                    if ended():
+                        break
+                    desktop.await_focus(view.probe, ended, expected=target)
+                    switch.clear()
             if staged and view.app == "Notepad" and valid():
                 events.put(("staged", g, staged))
             else:
@@ -639,12 +688,24 @@ def main():
             status.set("Edit permission expired. Ask again.")
 
     def poll():
-        nonlocal pending, continuation, watching, scene_count
+        nonlocal pending, continuation, watching, scene_count, correction_queue
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "correct":
+                correction_queue = data
+                activity.set("Mic off")
+                status.set("Type a correction and press Enter. Refocus the same window to resume the mic.")
+                render(live_text, "")
+                correction.pack(before=live_text, fill="x", padx=12, pady=5)
+                root.lift()
+                correction.focus_force()
+                continue
             if kind == "summon":
+                if text_switch is not None:
+                    text_switch.set()
+                    continue
                 if panel.winfo_manager() and not root.tk.call("grab", "current", root._w):
                     root.deiconify()
                     root.lift()

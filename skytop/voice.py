@@ -155,13 +155,21 @@ class Narrator:
         self.thread.join(.15)
 
 
-def converse(capture, valid, config, native, show):
+def converse(capture, valid, config, native, show, switch, budget, initial=None):
     """Keep one shared dictation grammar active during inference and playback."""
     import win32com.client as com
     import pythoncom
-    from .conversation import Input, run
+    from .conversation import Input, run, SwitchToText
 
     source = Input(show)
+    if initial:
+        source.final(initial)
+
+    def pump():
+        if switch.is_set():
+            raise SwitchToText()
+        pythoncom.PumpWaitingMessages()
+
 
     class Events:
         def OnPhraseStart(self, *args):
@@ -186,8 +194,7 @@ def converse(capture, valid, config, native, show):
                 return
             grammar.DictationSetState(1)
             try:
-                return run(source, pythoncom.PumpWaitingMessages, speaker, capture,
-                           valid, config, native, show)
+                return run(source, pump, speaker, capture, valid, config, native, show, budget=budget)
             finally:
                 grammar.DictationSetState(0)
         finally:
