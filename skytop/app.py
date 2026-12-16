@@ -234,7 +234,7 @@ def main():
             return
         left = max(0, 60 - (time.monotonic()-watching))
         progress.configure(value=left)
-        meter.configure(text=f"{scene_count}/12   {left:.0f}s")
+        meter.configure(text=f"{left:.0f}s" if activity.get() == "Mic + video" else f"{scene_count}/12   {left:.0f}s")
         root.after(150, track_watch, g)
 
     def stop():
@@ -680,6 +680,40 @@ def main():
         preview.configure(image=preview.image)
         locate.pack(side="left", padx=6)
 
+    def start_live():
+        from . import live
+        stop()
+        g = session.generation
+        name_id = os.getenv("SKYTOP_LIVE_MODEL", "")
+        try:
+            live.setup(name_id)
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        if not os.getenv("SKYTOP_LIVE_KEY"):
+            status.set("Set SKYTOP_LIVE_KEY for Gemini Live.")
+            return
+        view = inspect_window.LiveView(live_app.get())
+        if not messagebox.askyesno("Start cloud Live?",
+                f"Send raw microphone audio, including nearby voices, and up to 60 images "
+                f"of the first stable {view.region} you focus to Google Gemini ({name_id}) "
+                "for up to 60 seconds? Replies play aloud. Charges may apply. "
+                "Use headphones and disposable data. Ctrl+Alt+Esc stops sharing.",
+                default="no") or g != session.generation:
+            return
+
+        def stream(target):
+            events.put(("live_start", g, view.app))
+            transcript = ""
+            def notify(kind, text):
+                nonlocal transcript
+                if kind == "caption":
+                    transcript = (transcript + text)[-3000:]
+                events.put(("live_caption", g, transcript or "Connected. Speak now."))
+            live.connect(view, target, name_id, lambda: g != session.generation, notify)
+            events.put(("done", g, "Live ended."))
+        launch(g, stream, probe=view.probe, label=view.app, tall=True)
+
     def talk():
         nonlocal text_switch
         stop()
@@ -789,6 +823,18 @@ def main():
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "live_start":
+                activity.set("Mic + video")
+                status.set(f"Google Live  •  {data}  •  Read only")
+                render(live_text, "Connecting securely…")
+                watching = time.monotonic()
+                progress.configure(maximum=60)
+                progress.pack(fill="x")
+                track_watch(g)
+                continue
+            if kind == "live_caption":
+                render(live_text, data, follow=True)
                 continue
             if kind == "talk_start":
                 progress.pack(fill="x")
@@ -936,6 +982,8 @@ def main():
     ttk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left", padx=5)
     ttk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
     ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
+    ttk.Button(inspect_picker, text="Gemini Live", command=start_live,
+               style="Primary.TButton").pack(side="left", padx=8)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(row, text="Native Ollama", variable=native,
