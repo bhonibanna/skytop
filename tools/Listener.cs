@@ -15,7 +15,7 @@ class Listener {
     static int Main(string[] args) {
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.InputEncoding = new UTF8Encoding(false);
-        bool test = args.Length == 1 && args[0] == "--test";
+        bool test = args.Length == 1 && (args[0] == "--test" || args[0] == "--test-catalog");
         string stage = "ENGINE";
         try {
             var info = SpeechRecognitionEngine.InstalledRecognizers()
@@ -25,7 +25,7 @@ class Listener {
             using (var engine = new SpeechRecognitionEngine(info))
             using (var wave = new MemoryStream()) {
                 stage = "GRAMMAR";
-                var vocabulary = test ? new [] {"open notepad","open calculator","stop listening"}
+                var vocabulary = test && args[0] == "--test" ? new [] {"open notepad","open calculator","stop listening"}
                     : Console.ReadLine().Split('|');
                 if (vocabulary.Length > 12000) throw new Exception();
                 var builder = new GrammarBuilder();

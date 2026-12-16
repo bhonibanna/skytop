@@ -58,6 +58,7 @@ def catalog(items):
 
 def vocabulary(entries):
     table = {"stop listening": ("stop", None)}
+    table.update({"scroll "+d: ("scroll", d) for d in ("up", "down")})
     table.update({name: ("window", flag) for name, flag in WINDOWS.items()})
     for name, action in entries.items():
         for phrase in ("open "+name, "launch "+name, name+" kholo", name+" coal low"):
@@ -65,9 +66,22 @@ def vocabulary(entries):
     return table
 
 
-def perform(action):
+def perform(action, stopped=lambda: False):
     kind, value = action
-    if kind == "system":
+    if stopped():
+        return
+    if kind == "scroll" and value in ("up", "down"):
+        from . import inspect_window, workflow
+        from .accessibility import clear_client
+        try:
+            app, target = inspect_window.identify()
+            if app not in workflow.NAMES.values():
+                raise ValueError()
+            step = workflow.bind(app, value, target)
+            workflow.execute([step], stopped, lambda *_: None, focus=lambda _, guard: guard())
+        finally:
+            clear_client()
+    elif kind == "system":
         access.launch(value)
     elif kind == "folder" and value in FOLDERS.values():
         import win32api
@@ -147,9 +161,13 @@ def session(helper, entries, stopped, notify, meter):
         try:
             lines = queue.Queue()
             def read():
-                for raw in child.stdout:
-                    lines.put(raw.decode("utf-8", "replace").strip())
-                lines.put("ENDED")
+                try:
+                    for raw in child.stdout:
+                        lines.put((time.monotonic(), raw.decode("utf-8", "replace").strip()))
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    lines.put((time.monotonic(), "ENDED"))
             threading.Thread(target=read, daemon=True).start()
             child.stdin.write(("|".join(commands)+"\n").encode())
             child.stdin.flush()
@@ -164,7 +182,9 @@ def session(helper, entries, stopped, notify, meter):
                     notify("No mic signal. Check Windows Settings → Sound → Input.")
                     signal = True
                 try:
-                    line = lines.get(timeout=.08)
+                    received, line = lines.get(timeout=.08)
+                    if line.startswith("HEARD ") and now-received > 1 and line != "HEARD stop listening":
+                        continue
                 except queue.Empty:
                     continue
                 if line in ERRORS:
@@ -183,7 +203,7 @@ def session(helper, entries, stopped, notify, meter):
                         if line == last and now-previous < 1.5:
                             continue
                         last, previous = line, now
-                    if not handle(line, commands, stopped, notify):
+                    if not handle(line, commands, stopped, notify, lambda a: perform(a, stopped)):
                         return "Microphone off."
             return "Microphone off." if ready else "Speech engine took too long to start."
         finally:

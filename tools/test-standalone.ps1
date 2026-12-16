@@ -20,6 +20,18 @@ tk = tkinter.Tk()
 tk.update()
 tk.destroy()
 assert accessibility.client()
+import subprocess, win32com.client
+from skytop import handsfree
+helper = root.parent / "SkytopListener.exe"
+assert helper.is_file()
+folder = win32com.client.Dispatch("Shell.Application").NameSpace("shell:AppsFolder")
+entries = handsfree.catalog(folder.Items())
+print("VOICE_INSTALLED_COUNT", sum(v[0]=="installed" for v in entries.values()))
+commands = handsfree.vocabulary(entries)
+check = subprocess.run([str(helper), "--test-catalog"], input=("|".join(commands)+"\n").encode(),
+    capture_output=True, timeout=35, creationflags=subprocess.CREATE_NO_WINDOW)
+print("VOICE_CATALOG_TEST", check.returncode, check.stdout.decode(errors="replace")[:120])
+assert check.returncode == 0
 import multiprocessing
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)

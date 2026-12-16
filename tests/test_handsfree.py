@@ -17,6 +17,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(table["open spotify"][0], "installed")
         self.assertEqual(table["open downloads"][0], "folder")
         self.assertEqual(table["open youtube"][0], "site")
+        self.assertEqual(table["scroll down"], ("scroll", "down"))
 
     def test_never_run_raw_text_or_duplicates(self):
         table = hf.vocabulary(hf.catalog([app(n) for n in ("Foo", "Foo", "Uninstall Paint",

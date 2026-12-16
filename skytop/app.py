@@ -1218,7 +1218,7 @@ def main():
         g = session.generation
         if not messagebox.askokcancel("Hands-free commands",
                 "Listen on your default microphone for 2 minutes? Nearby speech can open installed "
-                "apps, folders and supported websites or resize the active window. "
+                "apps, folders and supported websites, scroll or resize the active window. "
                 "Skytop sends no audio or screenshots to an AI provider. "
                 "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel") or g != session.generation:
             return
