@@ -227,10 +227,15 @@ def main():
 
     def display(text):
         render(output, text)
+        show_reply(text)
 
     def compact(active, *, tall=False, avoid=None, point=None):
         nonlocal saved_size, watching, correction_queue, text_switch
         if active:
+            if floating and dock.winfo_manager():
+                saved_size = root.geometry()
+                dock.pack_forget()
+                bar.pack(fill="x")
             if panel.winfo_manager():
                 saved_size = root.geometry()
             panel.pack_forget()
@@ -253,10 +258,16 @@ def main():
             live_text.pack_forget()
             meter.configure(text="")
             caption.configure(wraplength=width-44)
-            if not panel.winfo_manager():
+            if floating:
+                bar.pack_forget()
+                if not dock.winfo_manager():
+                    dock.pack(fill="both", expand=True)
+                    root.geometry(saved_size)
+                    root.geometry(f"{dock_width}x{dock_height()}")
+            elif not panel.winfo_manager():
                 panel.pack(fill="both", expand=True, padx=16)
                 root.geometry(saved_size)
-        root.attributes("-topmost", active)
+        root.attributes("-topmost", active or floating)
         if root.state() == "iconic":
             root.deiconify()
 
@@ -292,7 +303,7 @@ def main():
         status.set("Stopped. Pending permission cleared.")
 
     def stop_if_hidden(event):
-        if event.widget == root and not panel.winfo_manager():
+        if event.widget == root and not panel.winfo_manager() and not dock.winfo_manager():
             root.after_idle(stop)
 
     root.bind("<Unmap>", stop_if_hidden)
@@ -489,6 +500,7 @@ def main():
         advisor.set("")
         for widget in (*model_fields, endpoint, ollama):
             widget.configure(state="disabled")
+        connect.config(text="Disconnect")
         cloud_button.config(text="Disconnect")
         activity.set("Free AI")
         status.set("OpenRouter connected. Try Test model with a synthetic image.")
@@ -508,6 +520,7 @@ def main():
                 widget.configure(state="normal")
             for var, old in zip((base, name, advisor, native), prior):
                 var.set(old)
+            connect.config(text="Free AI")
             cloud_button.config(text="Free AI")
             status.set("Disconnected locally. Revoke the key on OpenRouter to invalidate it.")
             return
@@ -1070,6 +1083,7 @@ def main():
             status.set("Edit permission expired. Ask again.")
 
     def poll():
+        nonlocal floating
         nonlocal pending, continuation, watching, scene_count, correction_queue
         while not events.empty():
             kind, g, data = events.get_nowait()
@@ -1121,10 +1135,10 @@ def main():
                 if text_switch is not None:
                     text_switch.set()
                     continue
-                if panel.winfo_manager() and not root.tk.call("grab", "current", root._w):
+                if (panel.winfo_manager() or dock.winfo_manager()) and not root.tk.call("grab", "current", root._w):
                     root.deiconify()
                     root.lift()
-                    entry.focus_force()
+                    (field if floating else entry).focus_force()
                 continue
             if kind == "talk":
                 state, text = data
@@ -1188,6 +1202,7 @@ def main():
                 continue
             if kind in ("excerpt", "answer"):
                 render(output, data, follow=True)
+                show_reply(data)
                 if kind == "answer":
                     status.set("Read-only answer. No edit available.")
                 continue
@@ -1224,6 +1239,13 @@ def main():
                 if action and session.propose(g, action, ctx):
                     if action.kind == "click":
                         show_point(ctx, action)
+                    if floating:
+                        floating = False
+                        dock.pack_forget()
+                        bar.pack(fill="x")
+                        panel.pack(fill="both", expand=True, padx=16)
+                        root.attributes("-topmost", False)
+                        root.geometry(expanded)
                     pending = action, ctx, guide
                     root.after(30000, expire, g, pending)
                     approve.config(state="normal")
@@ -1275,6 +1297,115 @@ def main():
     next_button = ttk.Button(controls, text="Verify & continue", state="disabled",
                              command=lambda: ask(previous=continuation))
     next_button.pack(side="right")
+    # The dock shares the workspace's session, consent checks and cancellation.
+    floating = False
+    dock = tk.Frame(root, bg=navy, padx=12, pady=9)
+    top = tk.Frame(dock, bg=navy)
+    top.pack(fill="x")
+    tk.Label(top, text="Skytop", bg=navy, fg=mint,
+             font=("Segoe UI", 11, "bold")).pack(side="left")
+    target_app = tk.StringVar(value="Paint")
+    target_box = ttk.Combobox(top, width=13, state="readonly", textvariable=target_app,
+                              values=("Notepad", *inspect_window.APPS.values(),
+                                      *inspect_window.PREVIEW_CLASSES.values()))
+    target_box.pack(side="left", padx=10)
+
+    def button(parent, title, callback, color="#243B53", fg="white"):
+        b = tk.Button(parent, text=title, command=callback, bg=color, fg=fg,
+                      activebackground="#345575", activeforeground="white",
+                      font=("Segoe UI", 10, "bold"), relief="flat", borderwidth=0,
+                      padx=9, pady=5, cursor="hand2")
+        b.pack(side="right", padx=2)
+        return b
+
+    def switch(to_dock):
+        nonlocal floating
+        stop()
+        floating = to_dock
+        if floating:
+            panel.pack_forget()
+            bar.pack_forget()
+            dock.pack(fill="both", expand=True)
+            root.attributes("-topmost", True)
+            root.geometry(f"{dock_width}x{dock_height()}")
+            field.focus_set()
+        else:
+            dock.pack_forget()
+            bar.pack(fill="x")
+            panel.pack(fill="both", expand=True, padx=16)
+            root.attributes("-topmost", False)
+            root.geometry(expanded)
+            entry.focus_set()
+        status.set("Type a question or choose Voice." if name.get() else
+                   "Connect Free AI to start. Screen and mic are off.")
+
+    def submit(mode):
+        if not name.get().strip():
+            cloud_login()
+            return
+        app = target_app.get()
+        if mode == "voice" or mode == "watch":
+            live_app.set(app)
+            if mode == "voice":
+                talk()
+                return
+        if not instruction.get().strip():
+            status.set("Type a question first. Try ‘What is on my screen?’")
+            field.focus_set()
+            return
+        if mode == "watch":
+            ask(True)
+        elif app == "Notepad":
+            ask()
+        else:
+            inspect_app.set(app)
+            inspect_once()
+
+    button(top, "Stop", stop, "#732E46")
+    button(top, "Workspace", lambda: switch(False))
+    connect = button(top, "Free AI", cloud_login)
+    button(line, "Dock", lambda: switch(True))
+    compose = tk.Frame(dock, bg="#243B53", padx=6, pady=5)
+    compose.pack(fill="x", pady=(8, 4))
+    send_btn = button(compose, "Send", lambda: submit("send"), mint, navy)
+    voice_btn = button(compose, "Voice", lambda: submit("voice"))
+    watch_btn = button(compose, "Watch", lambda: submit("watch"))
+    field = tk.Entry(compose, textvariable=instruction, bg="#243B53", fg="white",
+                     insertbackground=mint, relief="flat", font=("Segoe UI", 12), width=10)
+    field.pack(side="left", fill="x", expand=True, padx=5)
+    field.bind("<Return>", lambda _: submit("send"))
+
+    def target_changed(*_):
+        app = target_app.get()
+        supported = app in ("Notepad", *inspect_window.APPS.values())
+        for b in (voice_btn, watch_btn):
+            b.configure(state="normal" if supported else "disabled")
+        send_btn.configure(text="Ask" if app == "Notepad" else "Send")
+        status.set("Notepad edits require review." if app == "Notepad" else
+                   "Preview before sharing. Voice and Watch available." if supported else
+                   "One image only. Review and crop before sharing.")
+
+    target_app.trace_add("write", target_changed)
+    dock_width = min(width, int(530*scale))
+    tk.Label(dock, textvariable=status, bg=navy, fg="#C8D9EA", justify="left",
+             anchor="w", wraplength=dock_width-36, font=("Segoe UI", 9)).pack(fill="x")
+    reply_box = tk.Text(dock, height=5, width=1, wrap="word", bg=navy, fg="white",
+                        state="disabled", relief="flat", font=("Segoe UI", 11))
+
+    def dock_height():
+        return int((278 if reply_box.winfo_manager() else 152)*scale)
+
+    def show_reply(text):
+        if not floating:
+            return
+        render(reply_box, text, follow=True)
+        if text and not reply_box.winfo_manager():
+            reply_box.pack(fill="both", expand=True)
+        elif not text:
+            reply_box.pack_forget()
+        if dock.winfo_manager():
+            root.geometry(f"{dock_width}x{dock_height()}")
+
     for index in range(3):
         root.bind(f"<Alt-Key-{index+1}>", lambda _, i=index: tabs.select(i) if panel.winfo_manager() else None)
     root.bind("<Escape>", lambda _: stop())
@@ -1286,7 +1417,9 @@ def main():
     if saved:
         use_free(saved)
         del saved
-    entry.focus_set()
+    switch(True)
+    if not saved:
+        status.set("Choose Free AI, then type a question or start Voice.")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
     root.mainloop()

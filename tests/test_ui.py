@@ -26,6 +26,11 @@ def window():
         try:
             controls = {item.cget("text"): item for item in walk(root)
                         if "text" in item.keys() and "command" in item.keys()}
+            assert controls["Workspace"].winfo_ismapped()
+            assert not controls["Test model"].winfo_ismapped()
+            assert controls["Voice"].winfo_ismapped()
+            controls["Workspace"].invoke()
+            root.update_idletasks()
             assert controls["Review edit"].instate(["disabled"])
             assert controls["Test model"].winfo_ismapped()
             tabs = next(w for w in walk(root) if w.winfo_class() == "TNotebook")
@@ -87,12 +92,14 @@ def walk(widget):
 def window():
     root = original()
     def start():
+        next(w for w in walk(root) if w.winfo_class()=="Button" and w.cget("text")=="Workspace").invoke()
+        root.update_idletasks()
         entries = [w for w in walk(root) if w.winfo_class() == "TEntry"]
         entries[1].insert(0, "fixture")
         entries[-1].insert(0, "read")
         buttons = {w.cget("text"): w for w in walk(root) if "command" in w.keys() and "text" in w.keys()}
         before = root.winfo_width(), root.winfo_height()
-        buttons["Watch"].invoke()
+        next(w for w in walk(root) if w.winfo_class()=="TButton" and w.cget("text")=="Watch").invoke()
         def verify():
             if not started.is_set():
                 root.after(25, verify)
@@ -201,6 +208,8 @@ def window():
         field.event_generate("<Return>", when="tail")
         root.after(100, verify)
     def start():
+        next(w for w in walk(root) if w.winfo_class()=="Button" and w.cget("text")=="Workspace").invoke()
+        root.update_idletasks()
         global field
         field = next(w for w in walk(root) if w.winfo_class() == "Entry")
         [w for w in walk(root) if w.winfo_class() == "TEntry"][1].insert(0, "fixture")
@@ -270,7 +279,7 @@ def window():
         entries = [w for w in walk(root) if w.winfo_class() == "TEntry"]
         entries[1].insert(0, "fixture")
         entries[-1].insert(0, "describe")
-        next(w for w in walk(root) if w.winfo_class()=="TButton" and w.cget("text")=="Inspect").invoke()
+        next(w for w in walk(root) if w.winfo_class()=="Button" and w.cget("text")=="Send").invoke()
         root.after(100, crop)
     root.after(150, start)
     root.after(8000, root.destroy)

@@ -1,7 +1,7 @@
 [Setup]
 AppId=Skytop.Windows.User
 AppName=Skytop
-AppVersion=0.1.2
+AppVersion=0.1.3
 AppPublisher=Skytop
 DefaultDirName={localappdata}\Programs\Skytop
 DefaultGroupName=Skytop
