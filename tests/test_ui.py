@@ -318,8 +318,9 @@ closed = []
 with patch.object(gui, "GetForegroundWindow", return_value=hwnd):
     companion.ink(root, target, lambda: False, lambda: closed.append(True))
 overlay = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
-root.update_idletasks()
+root.update()
 canvas = overlay.winfo_children()[0]
+assert canvas.winfo_ismapped() and canvas.winfo_width() > 110, (overlay.state(), canvas.winfo_geometry())
 for shift in (0, 1):
     canvas.event_generate("<Shift-ButtonPress-1>" if shift else "<ButtonPress-1>", x=30, y=60)
     canvas.event_generate("<Shift-B1-Motion>" if shift else "<B1-Motion>", x=110, y=120)

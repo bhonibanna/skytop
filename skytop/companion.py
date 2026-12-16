@@ -64,6 +64,7 @@ def ink(root, target, stopped, finish):
         overlay.geometry(f"{right-x}x{bottom-y}")
         overlay.update_idletasks()
         overlay.deiconify()
+        overlay.update_idletasks()
         hwnd = gui.GetAncestor(overlay.winfo_id(), 2)
         gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, x, y, right-x, bottom-y, 0)
         overlay.focus_force()
