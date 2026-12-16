@@ -24,6 +24,8 @@ class Socket:
                 raise OSError("Live connection failed")
             return value
         session = need(bind("Open", H, S, D, S, S, D)("Skytop", 1, None, None, 0))
+        need(bind("SetTimeouts", w.BOOL, H, c.c_int, c.c_int, c.c_int, c.c_int)(
+            session, 5000, 5000, 5000, 10000))
         connection = need(bind("Connect", H, H, S, w.WORD, D)(
             session, _HOST, _PORT, 0))
         path = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
