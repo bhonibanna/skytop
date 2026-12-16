@@ -51,3 +51,34 @@ def describe(snapshot, config, native, cancelled, progress):
         raise InterruptedError()
     with Transport() as transport:
         return transport.query(config, snapshot, native, cancelled, progress)
+
+
+@dataclass(frozen=True)
+class LiveView:
+    """A session selects exactly one app before consent and binds one target."""
+    app: str
+
+    def __post_init__(self):
+        if self.app not in ("Notepad", *APPS.values()):
+            raise ValueError("Unsupported live session")
+
+    @property
+    def region(self):
+        return "Notepad editor" if self.app == "Notepad" else self.app + " entire client area"
+
+    def probe(self):
+        if self.app == "Notepad":
+            return desktop.identify()
+        app, target = identify()
+        if app != self.app:
+            raise RuntimeError("Wrong app")
+        return target
+
+    def sample(self, target, cancelled, cache=None):
+        if cancelled():
+            raise InterruptedError()
+        if self.app == "Notepad":
+            if target.editor == target.hwnd:
+                raise RuntimeError("Not an editor")
+            return desktop.capture(target, cache=cache)
+        return capture((1600, 1000), cancelled, expected=(self.app, target))

@@ -115,6 +115,13 @@ def main():
         pad = (0, 5) if not col else (5, 0)
         tk.Label(settings, text=label).grid(row=1, column=col, sticky="w", padx=pad)
         ttk.Entry(settings, textvariable=var).grid(row=2, column=col, sticky="ew", padx=pad)
+    live_app = tk.StringVar(value="Notepad")
+    live_label = "Notepad"
+    picker = tk.Frame(settings)
+    picker.grid(row=3, column=1, sticky="e")
+    tk.Label(picker, text="Talk / Watch").pack(side="left")
+    ttk.Combobox(picker, width=12, state="readonly", textvariable=live_app,
+                 values=("Notepad", "Paint", "Calculator")).pack(side="left")
     line = tk.Frame(panel)
     line.pack(fill="x", pady=(12, 4))
     tk.Label(line, text="Instruction", font=("Segoe UI", 10, "bold")).pack(side="left")
@@ -212,13 +219,15 @@ def main():
 
     root.bind("<Unmap>", stop_if_hidden)
 
-    def launch(g, job, probe=desktop.identify, expected=None, *, tall=False, point=None, prewarm=False):
+    def launch(g, job, probe=desktop.identify, expected=None, *, tall=False, point=None, prewarm=False, label="Notepad"):
+        nonlocal live_label
+        live_label = label
         compact(True, tall=tall, avoid=getattr(expected, "bounds", None), point=point)
         if tall:
-            render(live_text, "Select the Notepad editor you want to share.")
+            render(live_text, f"Select the {label} window you want to share.")
             live_text.pack(fill="both", expand=True)
         activity.set("Waiting")
-        status.set("Focus Notepad and pause briefly.")
+        status.set(f"Focus {label} and pause briefly.")
         def worker():
             try:
                 with (Transport() if prewarm else nullcontext()) as transport:
@@ -250,7 +259,7 @@ def main():
     stream_ask = tk.BooleanVar(value=True)
     replan = tk.BooleanVar()
     ttk.Checkbutton(settings, text="Replan once if editor changes", variable=replan).grid(
-        row=3, column=0, columnspan=2, sticky="w")
+        row=3, column=0, sticky="w")
 
     def calculator_button():
         stop()
@@ -416,6 +425,7 @@ def main():
             status.set(str(exc))
             return
         protocol = native.get()
+        view = inspect_window.LiveView(live_app.get() if live else "Notepad")
         spoken = live and narrate.get()
         streaming = stream_ask.get()
         reviewer = "" if live else advisor.get().strip()
@@ -428,7 +438,7 @@ def main():
             return
         review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
                          if reviewer else "")
-        scope = "up to 12 changed editor images over 60 seconds" if live else "one editor image"
+        scope = "up to 12 changed images over 60 seconds" if live else "one editor image"
         retry = not live and replan.get()
         if retry:
             scope = "up to two editor images (one automatic replan if changed)"
@@ -438,7 +448,7 @@ def main():
             review_notice += " Completed Watch responses will play aloud. No microphone."
         verification = ("Have you verified that the last edit was correct? Continue with the "
                         "same goal and completed edit kinds. " if previous else "")
-        if not messagebox.askyesno("Share Notepad", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} The first stable Notepad editor you focus within 8 seconds will be shared. Use disposable data.", default="no"):
+        if not messagebox.askyesno(f"Share {view.app}", f"{verification}Send {scope} and instruction to {endpoint} using {selected}?{review_notice} The first stable {view.region} you focus within 8 seconds will be shared. Use disposable data.", default="no"):
             return
 
         def observe(target, transport):
@@ -446,7 +456,7 @@ def main():
             key = os.getenv("SKYTOP_API_KEY", "") if endpoint == os.getenv("SKYTOP_API_BASE") else ""
 
             def valid():
-                return session.generation == g and desktop.identify() == target
+                return session.generation == g and view.probe() == target
 
             guide = previous or Guide(target, settings)
             if not guide.matches(target, settings):
@@ -474,7 +484,7 @@ def main():
                         events.put(("scene", g, (n, text)))
                         if reader and not stopped():
                             reader.submit(text)
-                    count = watch.monitor(lambda: desktop.capture(target, cache=cache),
+                    count = watch.monitor(lambda: view.sample(target, stopped, cache),
                                           describe, publish, valid, activity=desktop.last_input,
                                           stopped=stopped,
                                           discard=lambda n: events.put(("discard", g, n)))
@@ -505,7 +515,7 @@ def main():
                     return
                 events.put(("plan", g, (reply, action, ctx, guide)))
         display("")
-        launch(g, observe, expected=previous.target if previous else None, tall=live or streaming, prewarm=True)
+        launch(g, observe, probe=view.probe, label=view.app, expected=previous.target if previous else None, tall=live or streaming, prewarm=True)
 
     def run_action():
         nonlocal pending
@@ -566,9 +576,10 @@ def main():
         except ValueError as exc:
             status.set(str(exc))
             return
-        if not messagebox.askyesno("Talk with Notepad",
+        view = inspect_window.LiveView(live_app.get())
+        if not messagebox.askyesno(f"Talk with {view.app}",
                 f"Enable Windows speech recognition for up to 2 minutes after focus? "
-                f"Send up to 8 images of the first stable Notepad editor you focus, "
+                f"Send up to 8 images of the first stable {view.region} you focus, "
                 f"recognized phrases including nearby speech and up to 3 prior exchanges "
                 f"to {selected} at {endpoint}. Replies play aloud as they stream. "
                 "Use headphones and disposable text. Ctrl+Alt+Esc stops Talk.",
@@ -578,20 +589,20 @@ def main():
 
         def chat(target):
             def valid():
-                return session.generation == g and desktop.identify() == target
+                return session.generation == g and view.probe() == target
 
             def show(state, text):
                 events.put(("talk", g, (state, text)))
 
             show("Starting", "Connecting to Windows speech…")
-            staged = voice.converse(lambda: desktop.capture(target), valid,
+            staged = voice.converse(lambda: view.sample(target, lambda: not valid()), valid,
                                     (endpoint, selected, key), protocol, show)
-            if staged and valid():
+            if staged and view.app == "Notepad" and valid():
                 events.put(("staged", g, staged))
             else:
                 events.put(("done", g, "Talk ended. Microphone session closed."))
         display("")
-        launch(g, chat, tall=True)
+        launch(g, chat, probe=view.probe, label=view.app, tall=True)
 
     def sound(listen, duplex=False):
         stop()
@@ -642,7 +653,7 @@ def main():
             if kind == "talk":
                 state, text = data
                 activity.set("Mic on • Talk")
-                status.set("Notepad  •  " + state)
+                status.set(f"{live_label}  •  " + state)
                 render(live_text, text, follow=True)
                 if state == "Complete":
                     display(text)
@@ -656,7 +667,7 @@ def main():
             if kind == "watch_start":
                 watching = time.monotonic()
                 scene_count = 0
-                status.set("Notepad  •  Read only")
+                status.set(f"{live_label}  •  Read only")
                 render(live_text, "Waiting for the first description…")
                 progress.pack(fill="x")
                 live_text.pack(fill="both", expand=True)
@@ -674,17 +685,17 @@ def main():
                 continue
             if kind == "discard":
                 scene_count = data
-                render(live_text, "Editor changed. Waiting for a fresh view…")
-                status.set("Notepad  •  Previous answer discarded")
+                render(live_text, "View changed. Waiting for a fresh view…")
+                status.set(f"{live_label}  •  Previous answer discarded")
                 continue
             if kind == "stream":
-                status.set("Notepad  •  Reading a change…")
+                status.set(f"{live_label}  •  Reading a change…")
                 render(live_text, data, follow=True)
                 continue
             if kind == "activity":
                 activity.set(data)
                 if data == "Sharing" and live_text.winfo_manager():
-                    status.set("Notepad  •  One image")
+                    status.set(f"{live_label}  •  One image")
                     render(live_text, "Waiting for the model…")
                 continue
             if kind not in ("tick", "scene", "excerpt"):
@@ -713,7 +724,7 @@ def main():
                 scene_count, text = data
                 display(text)
                 render(live_text, text, follow=True)
-                status.set("Notepad  •  Waiting for changes")
+                status.set(f"{live_label}  •  Waiting for changes")
                 continue
             if kind == "stop":
                 stop()

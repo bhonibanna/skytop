@@ -139,3 +139,7 @@ If Windows reports input during a Watch request, Skytop checks the editor again 
 ### Native Watch comparison
 
 Install x64 MSVC Rust (rustc on PATH) alongside Visual Studio before running native/build.cmd. The build runs Rust tests and creates skytop_vision.dll for exact RGB row comparison. Watch retains one immutable RGB buffer and PNG in memory. A source checkout without the DLL compares complete byte strings. Changed frames still share the entire approved editor region. The local row span never grants permission to edit.
+
+### Talk / Watch window selection
+
+In settings choose Notepad, Paint or Calculator before starting Talk or Watch. Confirm the provider and focus the chosen app. Notepad shares its editor only. Paint and Calculator share the entire client area, including visible file content or history, scaled to fit 1600 × 1000. Use disposable data. These sessions use Windows Graphics Capture and refuse unsupported window hosts. Focus changes, resizing or closing the bound window can end the session. Switching apps requires fresh consent. Ask and spoken edit staging remain restricted to Notepad.
