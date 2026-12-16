@@ -99,3 +99,27 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup failed" }
           & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import live, workflow, duplex; from skytop.watch import row_engine; assert row_engine()"
           if ($LASTEXITCODE) { throw "Installed imports failed" }
+      - name: Test the downloadable unsigned x64 installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Remove-Item -LiteralPath .\Skytop-Setup.exe
+          .\tools\build-installer.ps1 -Unsigned
+          if ((Get-AuthenticodeSignature .\Skytop-Setup.exe).Status -ne 'NotSigned') { throw "Unexpected certificate" }
+          $dest = Join-Path $env:RUNNER_TEMP "Skytop download smoke"
+          $setup = Start-Process -FilePath .\Skytop-Setup.exe -ArgumentList ('"' + $dest + '"') -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Download installer failed" }
+          & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import app,live,workflow; from skytop.watch import row_engine; assert row_engine(); from skytop.wgc import binding; assert binding()"
+          if ($LASTEXITCODE -or !(Test-Path "$dest\Skytop.cmd")) { throw "Download runtime failed" }
+          $digest = (Get-FileHash .\Skytop-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$digest  Skytop-Setup.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
+          Write-Output "DOWNLOAD_SHA256 $digest"
+      - name: Save laptop test build
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Skytop-Windows-x64
+          if-no-files-found: error
+          path: |
+            Skytop-Setup.exe
+            SHA256SUMS.txt

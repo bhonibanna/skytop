@@ -1,5 +1,6 @@
 [CmdletBinding(DefaultParameterSetName='Publisher')]
 param(
+    [Parameter(Mandatory=$true, ParameterSetName='Unsigned')][switch]$Unsigned,
     [Parameter(Mandatory=$true, ParameterSetName='Preview')][switch]$TestCertificate,
     [Parameter(Mandatory=$true, ParameterSetName='Publisher')][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$Thumbprint,
     [Parameter(Mandatory=$true, ParameterSetName='Publisher')][uri]$TimestampServer
@@ -18,6 +19,10 @@ try {
     $out = Join-Path $temp 'Skytop-Setup.exe'
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:winexe "/out:$out" /reference:System.IO.Compression.FileSystem.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/resource:$zip,preview" "$PSScriptRoot\Setup.cs"
     if ($LASTEXITCODE) { throw 'Compilation failed' }
+    if ($Unsigned) {
+        Move-Item $out $exe
+        return
+    }
     $options = @{}
     if ($TestCertificate) {
         $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Skytop CI Test Only' -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable
