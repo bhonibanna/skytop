@@ -24,6 +24,15 @@ def check(endpoint, selected, key, native, cancelled, *, streaming=False):
     config = endpoint, selected, key
     samples = []
     with Transport() as transport:
+        from . import free_cloud
+        if (endpoint, selected) == (free_cloud.BASE, free_cloud.MODEL) and not native:
+            import re
+            text = transport.query((*config, prompt), frame, native, cancelled,
+                                   lambda *_: None)
+            colors = [w for w in re.findall("[a-z]+", text.lower()) if w in COLORS]
+            if colors == expected.split():
+                return "Free AI vision passed. Try Inspect."
+            return "Connected, but the model missed the colors. Try again later."
         plan = (*config, prompt + " Put the words in reply and set action to null.")
         if streaming:
             answer, action = transport.query(plan, frame, native, cancelled, lambda *_: None, plan=True)

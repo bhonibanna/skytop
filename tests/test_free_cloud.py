@@ -58,3 +58,15 @@ class FreeCloud(unittest.TestCase):
             finally:
                 cloud.forget()
             self.assertIsNone(cloud.load())
+
+    def test_free_vision_uses_one_request(self):
+        from skytop import diagnostics
+        with patch.object(diagnostics, "card", return_value=(object(), "red blue")), \
+                patch.object(diagnostics, "Transport") as transport:
+            query = transport.return_value.__enter__.return_value.query
+            for response, passed in [("Left: Red, right: Blue.", True), ("blue red", False)]:
+                query.reset_mock()
+                query.return_value = response
+                result = diagnostics.check(cloud.BASE, cloud.MODEL, "fake", False, lambda: False)
+                self.assertEqual("passed" in result, passed)
+                query.assert_called_once()

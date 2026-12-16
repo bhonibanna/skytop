@@ -92,7 +92,7 @@ def login(cancelled, launch=webbrowser.open, redeem=exchange, timeout=180):
 def save(key):
     import win32cred as vault
     vault.CredWrite({"Type": vault.CRED_TYPE_GENERIC, "TargetName": TARGET,
-                     "UserName": "Skytop", "CredentialBlob": key.encode("ascii"),
+                     "UserName": "Skytop", "CredentialBlob": key,
                      "Persist": vault.CRED_PERSIST_LOCAL_MACHINE}, 0)
 
 
@@ -104,7 +104,8 @@ def load():
         if getattr(exc, "winerror", None) == 1168:
             return None
         raise
-    return record["CredentialBlob"].decode("ascii")
+    blob = record["CredentialBlob"]
+    return blob if isinstance(blob, str) else blob.decode("utf-16-le")
 
 
 def forget():

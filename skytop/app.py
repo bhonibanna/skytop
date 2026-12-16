@@ -675,7 +675,10 @@ def main():
         if not selected:
             status.set("Enter a vision model.")
             return
-        if not messagebox.askyesno("Test provider", f"Send two synthetic color-card requests to "
+        if not messagebox.askyesno("Test provider",
+                                   "Send one synthetic image to OpenRouter using your free quota? "
+                                   "No screen capture or microphone." if free_key else
+                                   f"Send two synthetic color-card requests to "
                                    f"{endpoint} using {selected}? Usage charges may apply. "
                                    "No screen capture or microphone.", default="no"):
             return
