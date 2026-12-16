@@ -71,3 +71,13 @@ jobs:
       - name: Measure focus and streaming worker startup overlap
         if: runner.os == 'Windows'
         run: python -m benchmarks.responsiveness
+      - name: Build test-signed installer and verify installed runtime
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          .\tools\build-installer.ps1 -TestCertificate
+          $dest = Join-Path $env:RUNNER_TEMP "Skytop signed smoke"
+          .\Skytop-Setup.exe $dest
+          if ($LASTEXITCODE) { throw "Setup failed" }
+          & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import live, workflow, duplex; from skytop.watch import row_engine; assert row_engine()"
+          if ($LASTEXITCODE) { throw "Installed imports failed" }
