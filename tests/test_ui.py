@@ -1,0 +1,286 @@
+"""Exercise the actual Windows startup path in an isolated interpreter."""
+import subprocess
+import sys
+import unittest
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows desktop required")
+class Startup(unittest.TestCase):
+    def test_window_lifecycle(self):
+        script = """
+from skytop import app
+import tkinter as tk
+from unittest.mock import patch
+
+original = tk.Tk
+completed = []
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+def window():
+    root = original()
+    def verify():
+        try:
+            controls = {item.cget("text"): item for item in walk(root)
+                        if "text" in item.keys() and "command" in item.keys()}
+            assert controls["Review edit"].instate(["disabled"])
+            assert controls["Test model"].winfo_ismapped()
+            tabs = next(w for w in walk(root) if w.winfo_class() == "TNotebook")
+            for i, button in enumerate(("Inspect", "Gemini Live", "Workflow")):
+                tabs.select(i)
+                root.update_idletasks()
+                assert controls[button].winfo_ismapped()
+                assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
+            tabs.select(0)
+            root.update_idletasks()
+            assert controls["Inspect"].winfo_ismapped()
+            assert controls["Calculator"].winfo_ismapped()
+            assert controls["Review edit"].winfo_ismapped()
+            assert controls["Verify & continue"].instate(["disabled"])
+            assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
+            controls["Hide settings"].invoke()
+            root.update_idletasks()
+            assert controls["Hide settings"].cget("text") == "Show settings"
+            controls["Hide settings"].invoke()
+            controls["STOP  Ctrl+Alt+Esc"].invoke()
+            root.update_idletasks()
+            assert any(item.winfo_class() == "Label" and item.cget("text") == "Idle" and item.winfo_ismapped() for item in walk(root))
+            assert controls["Review edit"].instate(["disabled"])
+            completed.append(True)
+        finally:
+            root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+    scheduled = []
+    def mapped(event):
+        if event.widget is root and not scheduled:
+            scheduled.append(True)
+            root.after_idle(lambda: root.after(50, verify))
+    root.bind("<Map>", mapped, add="+")
+    return root
+
+with patch.object(app.tk, "Tk", window), patch.object(app.messagebox, "showerror") as error:
+    app.main()
+    assert completed and not error.called
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_streaming_dock(self):
+        script = """
+from skytop import app
+import tkinter as tk
+from unittest.mock import patch
+from types import SimpleNamespace
+from threading import Event
+
+original = tk.Tk
+completed = []
+started = Event()
+end = Event()
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+def window():
+    root = original()
+    def start():
+        entries = [w for w in walk(root) if w.winfo_class() == "TEntry"]
+        entries[1].insert(0, "fixture")
+        entries[-1].insert(0, "read")
+        buttons = {w.cget("text"): w for w in walk(root) if "command" in w.keys() and "text" in w.keys()}
+        before = root.winfo_width(), root.winfo_height()
+        buttons["Watch"].invoke()
+        def verify():
+            if not started.is_set():
+                root.after(25, verify)
+                return
+            def check():
+                try:
+                    texts = [w for w in walk(root) if w.winfo_class() == "Text" and w.winfo_ismapped()]
+                    assert len(texts) == 1 and texts[0].get("1.0","end-1c") == "Fresh answer"
+                    assert not buttons["Ask"].winfo_ismapped()
+                    assert root.winfo_height() < before[1]
+                    import win32gui, win32api
+                    hwnd = win32gui.GetAncestor(root.winfo_id(), 2)
+                    x, y, right, bottom = win32gui.GetWindowRect(hwnd)
+                    l, t, r, b = win32api.GetMonitorInfo(win32api.MonitorFromWindow(hwnd, 2))["Work"]
+                    assert l <= x < right <= r and t <= y < bottom <= b
+                    stop = buttons["STOP  Ctrl+Alt+Esc"]
+                    assert stop.winfo_ismapped() and stop.winfo_x()+stop.winfo_width() <= root.winfo_width()
+                    stop.invoke()
+                    root.update_idletasks()
+                    assert buttons["Ask"].winfo_ismapped()
+                    assert (root.winfo_width(), root.winfo_height()) == before
+                    assert buttons["Review edit"].instate(["disabled"])
+                    completed.append(True)
+                finally:
+                    end.set()
+                    root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+            root.after(250, check)
+        root.after(25, verify)
+    root.after_idle(lambda: root.after(150, start))
+    return root
+
+def monitor(capture, infer, publish, valid, **kwargs):
+    infer(None, lambda: False)
+    started.set()
+    end.wait(4)
+    return 1
+
+class FakeTransport:
+    def restart(self): raise AssertionError("No stale frames expected")
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def query(self, config, frame, native, cancel, publish):
+        publish("Fresh", 10)
+        publish("Fresh answer", 10)
+        return "Fresh answer"
+
+def emergency(session, events, ready):
+    ready.put((True, False))
+
+with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", emergency), \
+     patch.object(app.messagebox, "askyesno", return_value=True), \
+     patch.object(app.desktop, "identify", return_value="owned"), \
+     patch.object(app.desktop, "await_focus", return_value="owned"), \
+     patch.object(app, "Transport", FakeTransport), patch.object(app.watch, "monitor", monitor):
+    app.main()
+    assert completed
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_talk_switch(self):
+        script = """
+from skytop import app
+import tkinter as tk
+from unittest.mock import patch
+from threading import Event
+
+original = tk.Tk
+resumed = Event()
+passed = []
+
+def emergency(session, events, ready):
+    global summon
+    summon = lambda: events.put(("summon", session.generation, None))
+    ready.put((True, True))
+
+def converse(capture, valid, config, native, show, switch, budget, initial):
+    if initial is None:
+        summon()
+        assert switch.wait(4)
+        raise app.SwitchToText()
+    assert initial == "correct this" and not switch.is_set()
+    resumed.set()
+
+def walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from walk(child)
+
+def window():
+    root = original()
+    def verify():
+        if not resumed.is_set():
+            root.after(30, verify)
+            return
+        assert not field.winfo_ismapped()
+        assert field.get() == ""
+        passed.append(True)
+        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+    def correct():
+        if not field.winfo_ismapped():
+            root.after(30, correct)
+            return
+        assert any(w.winfo_class() == "Label" and w.cget("text") == "Mic off" for w in walk(root))
+        field.insert(0, "correct this")
+        field.focus_force()
+        field.event_generate("<Return>", when="tail")
+        root.after(100, verify)
+    def start():
+        global field
+        field = next(w for w in walk(root) if w.winfo_class() == "Entry")
+        [w for w in walk(root) if w.winfo_class() == "TEntry"][1].insert(0, "fixture")
+        next(w for w in walk(root) if w.winfo_class() == "TButton" and w.cget("text") == "Talk").invoke()
+        root.after(50, correct)
+    root.after(200, start)
+    root.after(8000, root.destroy)
+    return root
+
+with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", emergency), patch.object(app.messagebox, "askyesno", return_value=True), patch.object(app.desktop, "await_focus", return_value="owned"), patch.object(app.desktop, "identify", return_value="owned"), patch.object(app.voice, "converse", converse):
+    app.main()
+    assert passed
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)
+
+    def test_inspect_shares_only_crop(self):
+        script = """
+from skytop import app
+from unittest.mock import patch
+from io import BytesIO
+from PIL import Image
+import tkinter as tk
+
+original = tk.Tk
+sent = []
+image = Image.new("RGB", (200, 150), "red")
+image.paste("white", (20, 30, 120, 110))
+buf = BytesIO()
+image.save(buf, "PNG")
+snapshot = app.inspect_window.Snapshot("Edge", buf.getvalue(), 200, 150)
+target = ("Edge", "fixture")
+
+def describe(frame, *args):
+    sent.append(frame)
+    return "safe"
+
+def walk(widget):
+    for w in widget.winfo_children():
+        yield w
+        yield from walk(w)
+
+def window():
+    root = original()
+    def verify():
+        if not sent:
+            root.after(30, verify)
+            return
+        root.tk.call(root.protocol("WM_DELETE_WINDOW"))
+    def crop():
+        dialog = next((w for w in root.winfo_children() if isinstance(w, tk.Toplevel)), None)
+        if not dialog or not dialog.winfo_ismapped():
+            root.after(30, crop)
+            return
+        canvas = next(w for w in walk(dialog) if isinstance(w, tk.Canvas))
+        send = next(w for w in walk(dialog) if isinstance(w, tk.Button) and w.cget("text").startswith("Share"))
+        canvas.event_generate("<ButtonPress-1>", x=20, y=30)
+        assert str(send.cget("state")) == "disabled"
+        canvas.event_generate("<B1-Motion>", x=120, y=110)
+        canvas.event_generate("<ButtonRelease-1>", x=120, y=110)
+        assert not sent
+        send.invoke()
+        root.after(100, verify)
+    def start():
+        for w in walk(root):
+            if w.winfo_class() == "TCombobox" and "Edge" in w.cget("values"):
+                w.set("Edge")
+        entries = [w for w in walk(root) if w.winfo_class() == "TEntry"]
+        entries[1].insert(0, "fixture")
+        entries[-1].insert(0, "describe")
+        next(w for w in walk(root) if w.winfo_class()=="TButton" and w.cget("text")=="Inspect").invoke()
+        root.after(100, crop)
+    root.after(150, start)
+    root.after(8000, root.destroy)
+    return root
+
+with patch.object(app.tk, "Tk", window), patch.object(app, "emergency", lambda s,e,r:r.put((True, False))), patch.object(app.messagebox, "askokcancel", return_value=True), patch.object(app.desktop, "await_focus", return_value=target), patch.object(app.inspect_window, "identify", return_value=target), patch.object(app.inspect_window, "capture", return_value=snapshot), patch.object(app.inspect_window, "describe", describe):
+    app.main()
+    assert len(sent) == 1
+    with Image.open(BytesIO(sent[0].png)) as result:
+        assert result.size == (100, 80)
+        assert result.getcolors() == [(8000, (255, 255, 255))]
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=20)

@@ -1,0 +1,14 @@
+# Runtime inventory
+
+Skytop retains LICENSE (MIT). The Freefall timing module is listed below.
+Windows development uses CPython 3.12 with Tcl/Tk, Pillow (HPND) and pywin32 (PSF-style license). Windows speech components are OS services. Model weights and services are supplied separately by the operator.
+
+Run python -m pip check after installing requirements.txt. CI checks Windows imports without opening a desktop session. Before packaging, collect the exact wheels, hashes, bundled native library notices and licenses from the resolved environment. This inventory alone is insufficient for binary redistribution.
+
+## Freefall
+
+skytop/freefall_clock.py is copied from [src/freefall/clock.py at e927745](https://github.com/walidboulanouar/freefall/blob/e92774592e0f7502c630040acdf3fe2df6da1872/src/freefall/clock.py). Copyright (c) 2026 Freefall contributors. See [full MIT notice](licenses/Freefall-MIT.txt). Include that notice in all distributions containing the clock. No Freefall runtime dependencies added.
+
+Windows UI Automation uses comtypes 1.4.11 (MIT). Include its wheel license in packaged distributions. UIAutomationCore.dll comes from Windows and is not bundled.
+
+The Windows job downloads binary wheels and generates windows.cdx.json before offline installation. This CycloneDX inventory covers Python wheels only. Run `python tools/inventory.py wheels windows.cdx.json` to inspect the resolved wheel hashes. Compare hashes to trusted package metadata before updating a lock. Native system components and bundled third-party code still require review.
