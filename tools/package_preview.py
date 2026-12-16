@@ -13,7 +13,7 @@ FILES = (
 MODULES = (
     "__init__", "accessibility", "app", "calculator", "conversation", "core", "desktop",
     "diagnostics", "freefall_clock", "guide", "inspect_window", "model",
-    "review", "transport", "voice", "watch", "wgc",
+    "point", "review", "transport", "voice", "watch", "wgc",
 )
 
 

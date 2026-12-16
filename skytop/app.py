@@ -134,8 +134,10 @@ def main():
     controls.pack(fill="x", pady=(8, 5))
     audio = tk.Frame(panel)
     audio.pack(fill="x")
-    preview = tk.Label(panel, borderwidth=0)
-    preview.pack()
+    preview_row = tk.Frame(panel)
+    preview_row.pack()
+    preview = tk.Label(preview_row, borderwidth=0)
+    preview.pack(side="left")
     tk.Label(panel, text="Assistant response", fg="#496177").pack(anchor="w", pady=(7, 3))
     output = tk.Text(panel, wrap="word", state="disabled", padx=13, pady=9, relief="flat",
                      background="#FFFFFF", foreground=ink, height=5, font=("Segoe UI", 11))
@@ -235,6 +237,7 @@ def main():
         continuation = None
         next_button.config(state="disabled")
         pending = None
+        locate.pack_forget()
         preview.configure(image="")
         preview.image = None
         approve.config(state="disabled")
@@ -569,6 +572,7 @@ def main():
             status.set("Permission expired. Ask again.")
             return
         pending = None
+        locate.pack_forget()
         preview.configure(image="")
         preview.image = None
         approve.config(state="disabled")
@@ -581,6 +585,25 @@ def main():
             point = (ctx.target.bounds[0]+action.x, ctx.target.bounds[1]+action.y)
         launch(g, act, expected=ctx.target, point=point)
 
+    def locate_only():
+        from .point import indicate
+        if pending is None or pending[0].kind != "click":
+            return
+        action, ctx, _ = pending
+        stop()  # Guidance discards the pending edit before refocusing.
+        g = session.generation
+
+        def mark_target(_):
+            events.put(("activity", g, "Pointing"))
+            indicate(ctx, action, lambda: session.generation != g)
+            events.put(("done", g, "Guidance ended. No click sent."))
+
+        xy = ctx.target.bounds[0]+action.x, ctx.target.bounds[1]+action.y
+        launch(g, mark_target, expected=ctx.target, point=xy)
+        status.set("Refocus the same Notepad editor. No click will be sent.")
+
+    locate = ttk.Button(preview_row, text="Show only", command=locate_only)
+
     def show_point(ctx, action):
         import io
         from PIL import Image, ImageDraw, ImageTk
@@ -592,6 +615,7 @@ def main():
             draw.ellipse((160-radius, 54-radius, 160+radius, 54+radius), outline=color, width=3)
         preview.image = ImageTk.PhotoImage(crop)
         preview.configure(image=preview.image)
+        locate.pack(side="left", padx=6)
 
     def talk():
         nonlocal text_switch
