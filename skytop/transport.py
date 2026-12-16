@@ -1,7 +1,8 @@
 """Isolate blocking DNS, TLS and response reads in a disposable worker."""
 from multiprocessing import get_context
 import time
-from . import model, review
+from . import model, review, access
+from urllib.error import HTTPError
 
 
 def serve(pipe):
@@ -22,6 +23,8 @@ def serve(pipe):
                 else:
                     value = model.ask(*config, frame.png, frame.width, frame.height, native)
                 pipe.send(("result", value))
+            except HTTPError as exc:
+                pipe.send(("limit" if exc.code in (402, 429) else "error", None))
             except Exception:
                 pipe.send(("error", None))
     except (EOFError, OSError):
@@ -63,6 +66,8 @@ class Transport:
         self.close()
 
     def query(self, config, frame, native, cancelled, progress=None, timeout=35, *, proposal=None, plan=False):
+        if len(config) >= 3 and (config[0] == access.BASE or isinstance(config[2], access.Plan)):
+            return access.query(config, frame, native, cancelled, progress, timeout, proposal, plan)
         deadline = time.monotonic() + timeout
 
         def check():
@@ -88,6 +93,8 @@ class Transport:
                 continue
             kind, payload = self.pipe.recv()
             check()
+            if kind == "limit":
+                raise access.Unavailable("Provider limit reached. Try later. Local commands still work.")
             if kind == "result":
                 return payload
             if kind != "partial" or progress is None:

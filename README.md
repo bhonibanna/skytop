@@ -2,6 +2,18 @@
 
 Experimental independent Windows assistant. See [architecture](ARCHITECTURE.md) and [release gates](docs/windows-test.md). No production release.
 
+## First run in 0.1.5
+
+No account is needed to use the dock. Type **help**, **open Notepad**, **open Calculator**, **open Paint**, **draw**, **press plus**, **scroll Edge down** or **read answer**. With no model selected, Voice listens for one Windows speech command for 12 seconds after permission. Unrecognized phrases stay local. The speech recognizer and language must be available on the computer. Local commands are deterministic and do not interpret screenshots.
+
+For screen understanding use **AI options**. If a previously saved connection is active, disconnect first. Skytop never purchases credits or changes providers automatically.
+
+- **ChatGPT via installed Codex** is experimental. Select only the official native codex.exe you already installed and signed in to using ChatGPT. Skytop runs the selected program with your user permissions. It checks login status, rejects API key sessions and does not read the token. This selection is session-only. A compatible CLI supporting exec --ignore-user-config, ephemeral JSON output and image input is required. Use Workspace → Test model first. Each request sends an approved image and prompt to OpenAI through the CLI. A temporary PNG exists during processing and could remain after a crash. Read-only sandbox, no approvals, disabled shell, apps, hooks, plugins and web search are requested. CLI responses arrive after completion. Plan usage and any account billing settings apply. Test on a disposable desktop before relying on it.
+- **OpenRouter free models** uses a browser login. Provider rate limits stop the request. Local commands remain available.
+- Other providers are available in Workspace.
+
+Source comparison at [Freefall 6066e57](https://github.com/walidboulanouar/freefall/tree/6066e577444ff92e4ec599dcc36925b476e09cd6/src/freefall) covered instant.py, providers/chatgpt.py, providers/openrouter.py and providers/fake.py. The new Windows command parser and Codex exec adapter are independently written. Freefall uses Codex app-server instead. See [Codex authentication](https://developers.openai.com/codex/auth/) and [plan limits](https://developers.openai.com/codex/pricing/).
+
 ## Install on Windows x64
 
 Download the **Skytop-Standalone-Windows-x64** artifact from a passing build on this branch and extract the ZIP. Open **Skytop-Setup.exe**, select **Install**, then **Finish**. Use the Start menu or desktop shortcut to reopen Skytop. Remove it from Windows Settings under Apps → Installed apps.
@@ -198,13 +210,13 @@ Alt+1 opens Screen, Alt+2 opens Voice & Live and Alt+3 opens Local actions. Scre
 
 ### Free AI without a local model
 
-Select **Free AI**, approve the browser login on openrouter.ai and return to Skytop. The localhost callback uses a random port, a single-use state and PKCE S256. OpenRouter issues a personal key automatically. It is stored in Windows Credential Manager if available. **Disconnect** removes it locally. Revoke the key in your OpenRouter account to invalidate it, including before uninstalling.
+Select **AI options → OpenRouter free models**, approve the browser login on openrouter.ai and return to Skytop. The localhost callback uses a random port, a single-use state and PKCE S256. OpenRouter issues a personal key automatically. It is stored in Windows Credential Manager if available. **Disconnect** removes it locally. Revoke the key in your OpenRouter account to invalidate it, including before uninstalling.
 
 Skytop locks this login to https://openrouter.ai/api/v1 and openrouter/free, with no review model or paid fallback. This is an application restriction, not a provider-level spending cap on the key. Use Test model with synthetic colors before sharing any content. Free routing can select different providers and may be unavailable, rate limited or inconsistent with structured editing. Start with Inspect on a disposable image. Approved prompts, transcripts and images are sent to OpenRouter and downstream providers. Talk uses Windows speech. Gemini Live requires separate credentials.
 
 ### Floating dock (0.1.3)
 
-Open Skytop, connect Free AI and choose an app. With Paint open, type a question, press Enter, accept local capture and focus Paint. Crop and approve the preview to stream a reply into the dock. Browser, Explorer and Office targets also use single-image preview. Notepad Ask shares the editor after consent and opens Workspace for proposed edits. Voice and Watch work only with Paint, Notepad and Calculator. Voice uses Windows speech with turn limits. Ctrl+Alt+Space summons the field or switches Talk to typed correction when registered. Ctrl+Alt+Esc cancels. Workspace opens advanced settings and Dock returns. Changing views cancels the current task.
+Open Skytop, connect a provider and choose an app. With Paint open, type a question, press Enter, accept local capture and focus Paint. Crop and approve the preview to stream a reply into the dock. Browser, Explorer and Office targets also use single-image preview. Notepad Ask shares the editor after consent and opens Workspace for proposed edits. Voice and Watch work only with Paint, Notepad and Calculator. Voice uses Windows speech with turn limits. Ctrl+Alt+Space summons the field or switches Talk to typed correction when registered. Ctrl+Alt+Esc cancels. Workspace opens advanced settings and Dock returns. Changing views cancels the current task.
 
 Design reference [Skydive walkthrough](https://learn.chatgpt.com/docs/features/skydive). Verify on a physical desktop at 100% and 150% scaling, checking Stop visibility, capture boundaries, interrupted speech and focus return. No unrestricted cross-app drive or continuous free video.
 

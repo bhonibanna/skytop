@@ -33,7 +33,8 @@ def window():
             selector = next(w for w in walk(root) if w.winfo_class()=="TCombobox" and w.winfo_ismapped())
             selector.set("Edge")
             selector.event_generate("<<ComboboxSelected>>")
-            assert str(controls["Voice"].cget("state")) == "disabled"
+            assert str(controls["Watch"].cget("state")) == "disabled"
+            assert str(controls["Voice"].cget("state")) == "normal"
             selector.set("Paint")
             assert str(controls["Voice"].cget("state")) == "normal"
             controls["Workspace"].invoke()
@@ -332,5 +333,24 @@ assert not canvas.find_withtag("ink")
 root.tk.call(overlay.protocol("WM_DELETE_WINDOW"))
 assert closed and not overlay.winfo_exists()
 root.destroy()
+"""
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=15)
+
+    def test_saved_login_is_restored(self):
+        script = """
+from skytop import app
+from unittest.mock import patch
+import tkinter as tk
+seen = []
+def check(root):
+    def walk(w):
+        for child in w.winfo_children():
+            yield child
+            yield from walk(child)
+    seen.extend(w for w in walk(root) if isinstance(w, tk.Button) and w.cget("text") == "Disconnect")
+    root.destroy()
+with patch.object(app.free_cloud, "load", return_value="fixture"), patch.object(app, "emergency", lambda s,e,r:r.put((True, False))), patch.object(tk.Tk, "mainloop", check):
+    app.main()
+assert seen
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=15)

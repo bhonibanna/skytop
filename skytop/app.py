@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
-from . import free_cloud, companion
+from . import free_cloud, companion, access
 from .conversation import Budget, SwitchToText
 from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
@@ -356,6 +356,8 @@ def main():
                             from .accessibility import clear_client
                             clear_client()
                             pythoncom.CoUninitialize()
+            except access.Unavailable as exc:
+                events.put(("done", g, str(exc)))
             except Exception as exc:
                 events.put(("done", g, "Stopped. Check focus, editor and connection. " + type(exc).__name__))
         threading.Thread(target=worker, daemon=True).start()
@@ -551,6 +553,10 @@ def main():
     prior = None
 
     def credential(url, selected, protocol, reviewer=""):
+        if isinstance(free_key, access.Plan) or url == access.BASE:
+            if not isinstance(free_key, access.Plan) or (url, selected, protocol, reviewer) != (access.BASE, access.MODEL, False, ""):
+                raise ValueError("Select ChatGPT from AI options first.")
+            return free_key
         if free_key:
             free_cloud.authorize(url, selected, protocol, reviewer)
             return free_key
@@ -561,15 +567,17 @@ def main():
         prior = base.get(), name.get(), advisor.get(), native.get()
         free_key = key
         native.set(False)
-        base.set(free_cloud.BASE)
-        name.set(free_cloud.MODEL)
+        plan = isinstance(key, access.Plan)
+        base.set(access.BASE if plan else free_cloud.BASE)
+        name.set(access.MODEL if plan else free_cloud.MODEL)
         advisor.set("")
         for widget in (*model_fields, endpoint, ollama):
             widget.configure(state="disabled")
         connect.config(text="Disconnect")
         cloud_button.config(text="Disconnect")
         activity.set("Free AI")
-        status.set("OpenRouter connected. Try Test model with a synthetic image.")
+        status.set("ChatGPT selected. Workspace → Test model." if plan else
+                   "OpenRouter connected. Try Test model with a synthetic image.")
 
     def cloud_login():
         nonlocal free_key
@@ -577,7 +585,9 @@ def main():
         g = session.generation
         if free_key:
             try:
-                free_cloud.forget()
+                plan = isinstance(free_key, access.Plan)
+                if not plan:
+                    free_cloud.forget()
             except Exception:
                 status.set("Could not clear Windows Credential Manager. Check Skytop.OpenRouter.Free.v1.")
                 return
@@ -586,9 +596,9 @@ def main():
                 widget.configure(state="normal")
             for var, old in zip((base, name, advisor, native), prior):
                 var.set(old)
-            connect.config(text="Free AI")
-            cloud_button.config(text="Free AI")
-            status.set("Disconnected locally. Revoke the key on OpenRouter to invalidate it.")
+            connect.config(text="AI options")
+            cloud_button.config(text="AI options")
+            status.set("Codex disconnected." if plan else "Disconnected locally. Revoke the key on OpenRouter to invalidate it.")
             return
         if not messagebox.askyesno("Free AI via OpenRouter",
                 "Sign in through your browser? OpenRouter issues a personal API key. "
@@ -608,13 +618,85 @@ def main():
                 events.put(("done", g, "Sign-in failed or expired. Check the browser and retry Free AI."))
         threading.Thread(target=worker, daemon=True).start()
 
+    def select_plan():
+        import tempfile
+        from tkinter import filedialog
+        stop()
+        g = session.generation
+        if not messagebox.askokcancel("Use ChatGPT via Codex",
+                "Choose only your trusted official codex.exe, already signed in with ChatGPT. "
+                "Skytop runs this program to check login and answer approved requests. "
+                "Screenshots are temporarily saved locally and sent with prompts to OpenAI. "
+                "Your plan limits apply, including any extra billing you enabled. "
+                "This selection lasts until you disconnect or close Skytop.", default="cancel"):
+            return
+        exe = filedialog.askopenfilename(title="Select your installed Codex CLI", filetypes=[("Codex", "codex.exe")])
+        if not exe or session.generation != g:
+            return
+        account = access.Plan(exe)
+        status.set("Checking ChatGPT sign-in…")
+        def verify():
+            try:
+                with tempfile.TemporaryDirectory() as directory:
+                    access.check(account, directory, lambda: session.generation != g, time.monotonic()+10)
+                events.put(("plan_ready", g, account))
+            except access.Unavailable as exc:
+                events.put(("done", g, str(exc)))
+            except Exception:
+                events.put(("done", g, "Cannot run Codex. Check the installed CLI."))
+        threading.Thread(target=verify, daemon=True).start()
+
+    def options():
+        if free_key:
+            cloud_login()
+            return
+        menu = tk.Menu(root, tearoff=False)
+        menu.add_command(label="Local commands  •  No login", command=lambda: status.set(access.HELP))
+        menu.add_command(label="ChatGPT via installed Codex…", command=select_plan)
+        menu.add_command(label="OpenRouter free models…", command=cloud_login)
+        menu.add_command(label="Other providers…", command=lambda: switch(False))
+        try:
+            menu.tk_popup(root.winfo_pointerx(), root.winfo_pointery())
+        finally:
+            menu.grab_release()
+
+    def local_request(text):
+        try:
+            result = access.command(text, target_app.get())
+        except ValueError as exc:
+            status.set(str(exc))
+            return True
+        if not result:
+            return False
+        kind, data = result
+        stop()
+        if kind == "open":
+            try:
+                access.launch(data)
+                status.set("Opened locally. No model request.")
+            except Exception:
+                status.set("Could not open that Windows app.")
+        elif kind == "steps":
+            auto_scroll(data)
+        elif kind == "calculator":
+            instruction.set("press "+data)
+            calculator_button()
+        elif kind == "draw":
+            draw_local()
+        elif kind == "read answer":
+            sound(False)
+        elif kind in ("help", "commands"):
+            status.set(access.HELP)
+        return True
+
     def inspect_once():
         stop()
         g = session.generation
         endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
         protocol = native.get()
         try:
-            model.endpoint_url(endpoint)
+            if endpoint != access.BASE:
+                model.endpoint_url(endpoint)
             key = credential(endpoint, selected, protocol)
             if not selected or not prompt:
                 raise ValueError()
@@ -721,6 +803,8 @@ def main():
                              lambda: session.generation != g,
                              lambda text, _: events.put(("excerpt", g, text)))
                     events.put(("answer", g, answer))
+                except access.Unavailable as exc:
+                    events.put(("done", g, str(exc)))
                 except Exception:
                     events.put(("done", g, "Inspection failed. No action available."))
             threading.Thread(target=worker, daemon=True).start()
@@ -746,7 +830,8 @@ def main():
         endpoint, selected = base.get().strip(), name.get().strip()
         protocol = native.get()
         try:
-            model.endpoint_url(endpoint)
+            if endpoint != access.BASE:
+                model.endpoint_url(endpoint)
             key = credential(endpoint, selected, protocol)
         except ValueError:
             status.set("Enter a valid endpoint.")
@@ -755,6 +840,7 @@ def main():
             status.set("Enter a vision model.")
             return
         if not messagebox.askyesno("Test provider",
+                                   "Send two synthetic images via Codex to OpenAI using your plan?" if isinstance(free_key, access.Plan) else
                                    "Send one synthetic image to OpenRouter using your free quota? "
                                    "No screen capture or microphone." if free_key else
                                    f"Send two synthetic color-card requests to "
@@ -768,6 +854,8 @@ def main():
             try:
                 report = diagnostics.check(endpoint, selected, key, protocol,
                                            lambda: session.generation != g, streaming=streaming)
+            except access.Unavailable as exc:
+                report = str(exc)
             except Exception as exc:
                 report = "Provider check failed. " + type(exc).__name__
             events.put(("done", g, report))
@@ -779,7 +867,8 @@ def main():
         endpoint, selected, prompt = (v.get().strip() for v in (base, name, instruction))
         protocol = native.get()
         try:
-            model.endpoint_url(endpoint)
+            if endpoint != access.BASE:
+                model.endpoint_url(endpoint)
             key = credential(endpoint, selected, protocol)
             if not selected or not prompt:
                 raise ValueError("Enter a model and instruction.")
@@ -1051,7 +1140,8 @@ def main():
         endpoint, selected = base.get().strip(), name.get().strip()
         protocol = native.get()
         try:
-            model.endpoint_url(endpoint)
+            if endpoint != access.BASE:
+                model.endpoint_url(endpoint)
             key = credential(endpoint, selected, protocol)
             if not selected:
                 raise ValueError("Enter a vision model.")
@@ -1117,7 +1207,7 @@ def main():
         display("")
         launch(g, chat, probe=view.probe, label=view.app, tall=True)
 
-    def sound(listen, duplex=False):
+    def sound(listen, duplex=False, local=False):
         stop()
         g = session.generation
         text = None if listen else output.get("1.0", "end").strip()
@@ -1139,7 +1229,7 @@ def main():
                     events.put(("tick", g, "Mic on • " + words[:70]))
                 result = voice.turn(text, lambda: session.generation != g, duplex, partial)
                 if (listen or duplex) and result:
-                    events.put(("dictation", g, result))
+                    events.put(("local_phrase" if local else "dictation", g, result))
                 else:
                     events.put(("done", g, "No phrase recognized" if listen else "Speech finished"))
             except Exception:
@@ -1157,6 +1247,15 @@ def main():
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "local_phrase":
+                activity.set("Idle")
+                instruction.set(data)
+                if not local_request(data):
+                    status.set("Local command not recognized. Type help. Nothing was sent.")
+                continue
+            if kind == "plan_ready":
+                use_free(data)
                 continue
             if kind == "connected":
                 use_free(data)
@@ -1374,7 +1473,7 @@ def main():
     ttk.Button(action_row, text="Open URL", command=navigate).pack(side="left", padx=5)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
-    cloud_button = ttk.Button(row, text="Free AI", command=cloud_login, style="Primary.TButton")
+    cloud_button = ttk.Button(row, text="AI options", command=options, style="Primary.TButton")
     cloud_button.pack(side="left", padx=6)
     ollama = ttk.Checkbutton(row, text="Native Ollama", variable=native, command=protocol_changed)
     ollama.pack(side="left")
@@ -1429,20 +1528,21 @@ def main():
             root.geometry(expanded)
             entry.focus_set()
         status.set("Type a question or choose Voice." if name.get() else
-                   "Connect Free AI to start. Screen and mic are off.")
+                   "Local commands ready. Select AI options for screen questions.")
 
     def submit(mode):
-        if mode == "send" and instruction.get().strip().lower().startswith("scroll "):
-            from .workflow import scroll_plan
-            try:
-                steps = scroll_plan(instruction.get())
-            except ValueError:
-                status.set("For local scrolling, try scroll Edge down then scroll Word up.")
-                return
-            auto_scroll(steps)
+        if mode == "send" and local_request(instruction.get()):
             return
         if not name.get().strip():
-            cloud_login()
+            if mode == "voice":
+                stop()
+                if messagebox.askokcancel("Local voice command",
+                        "Listen with Windows speech for one command (12 seconds)? Try open Notepad. "
+                        "No screen or model request. Nearby speech may trigger an app launch.",
+                        default="cancel"):
+                    sound(True, local=True)
+            else:
+                status.set(access.HELP)
             return
         app = target_app.get()
         if mode == "voice" or mode == "watch":
@@ -1464,7 +1564,7 @@ def main():
 
     button(top, "Stop", stop, "#732E46")
     button(top, "Workspace", lambda: switch(False))
-    connect = button(top, "Free AI", cloud_login)
+    connect = button(top, "AI options", options)
     button(line, "Dock", lambda: switch(True))
     compose = tk.Frame(dock, bg="#243B53", padx=6, pady=5)
     compose.pack(fill="x", pady=(8, 4))
@@ -1479,14 +1579,15 @@ def main():
     def target_changed(*_):
         app = target_app.get()
         supported = app in ("Notepad", *inspect_window.APPS.values())
-        for b in (voice_btn, watch_btn):
-            b.configure(state="normal" if supported else "disabled")
+        watch_btn.configure(state="normal" if supported else "disabled")
+        voice_btn.configure(state="normal" if supported or not name.get().strip() else "disabled")
         send_btn.configure(text="Ask" if app == "Notepad" else "Send")
         status.set("Notepad edits require review." if app == "Notepad" else
                    "Preview before sharing. Voice and Watch available." if supported else
                    "One image only. Review and crop before sharing.")
 
     target_app.trace_add("write", target_changed)
+    name.trace_add("write", target_changed)
     extras = tk.Frame(dock, bg=navy)
     extras.pack(fill="x", pady=(0, 3))
     follow_app = tk.BooleanVar(value=True)
@@ -1549,10 +1650,9 @@ def main():
         saved = None
     if saved:
         use_free(saved)
-        del saved
     switch(True)
     if not saved:
-        status.set("Choose Free AI, then type a question or start Voice.")
+        status.set("Try “open Notepad” or “help”. For screen questions choose AI options.")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
     root.mainloop()
