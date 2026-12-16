@@ -47,3 +47,32 @@ class Inspect(unittest.TestCase):
         frame = view.capture((100, 100), lambda: False)
         self.assertEqual(frame.app, "Paint")
         transport.assert_not_called()
+
+    def test_preview_only(self):
+        for (name, cls), label in view.PREVIEW_CLASSES.items():
+            self.assertEqual(view.preview_app(name, cls), label)
+            with self.assertRaises(RuntimeError):
+                view.preview_app(name, "other")
+            with self.assertRaises(ValueError):
+                view.LiveView(label)
+        with self.assertRaises(RuntimeError):
+            view.preview_app("explorer.exe", "Progman")
+
+    def test_crop_private_border(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Needs Pillow")
+        from io import BytesIO
+        data = BytesIO()
+        image = Image.new("RGB", (10, 10), "red")
+        image.paste("white", (2, 3, 8, 9))
+        image.save(data, format="PNG")
+        frame = view.Snapshot("Chrome", data.getvalue(), 10, 10)
+        smaller = view.crop(frame, (2, 3, 8, 9))
+        with Image.open(BytesIO(smaller.png)) as actual:
+            self.assertEqual(actual.size, (6, 6))
+            self.assertEqual(actual.getcolors(), [(36, (255, 255, 255))])
+        for box in [(-1, 0, 1, 3), (1, 1, 20, 5), (1, 1, 1, 1)]:
+            with self.assertRaises(ValueError):
+                view.crop(frame, box)

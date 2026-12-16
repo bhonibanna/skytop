@@ -123,6 +123,12 @@ def main():
     tk.Label(picker, text="Talk / Watch").pack(side="left")
     ttk.Combobox(picker, width=12, state="readonly", textvariable=live_app,
                  values=("Notepad", "Paint", "Calculator")).pack(side="left")
+    inspect_app = tk.StringVar(value="Paint")
+    inspect_picker = tk.Frame(settings)
+    inspect_picker.grid(row=4, column=0, columnspan=2, sticky="w")
+    tk.Label(inspect_picker, text="Inspect once").pack(side="left")
+    ttk.Combobox(inspect_picker, width=16, state="readonly", textvariable=inspect_app,
+                 values=(*inspect_window.APPS.values(), *inspect_window.PREVIEW_CLASSES.values())).pack(side="left")
     line = tk.Frame(panel)
     line.pack(fill="x", pady=(12, 4))
     tk.Label(line, text="Instruction", font=("Segoe UI", 10, "bold")).pack(side="left")
@@ -352,8 +358,16 @@ def main():
         except ValueError:
             status.set("Enter an endpoint, model and instruction.")
             return
+        chosen = inspect_app.get()
+
+        def probe():
+            focused = inspect_window.identify()
+            if focused[0] != chosen:
+                raise RuntimeError("Wrong window")
+            return focused
+
         if not messagebox.askokcancel("Local preview",
-                "Focus Paint or Calculator and pause briefly. The client area will be captured "
+                f"Focus {chosen} and pause briefly. The entire client area, including visible paths, tabs or history, will be captured "
                 "locally. You can review it before sharing. Requires native capture.", default="cancel"):
             return
         limit = (max(100, min(1000, root.winfo_screenwidth()-120)),
@@ -363,8 +377,8 @@ def main():
             events.put(("activity", g, "Local capture"))
             frame = inspect_window.capture(limit, lambda: session.generation != g, expected=focused)
             events.put(("snapshot", g, (frame, endpoint, selected, prompt, protocol)))
-        launch(g, snapshot, inspect_window.identify)
-        status.set("Focus Paint or Calculator and pause briefly.")
+        launch(g, snapshot, probe, label=chosen)
+        status.set(f"Focus {chosen} and pause briefly.")
 
     def inspect_preview(g, data):
         import io
@@ -373,18 +387,65 @@ def main():
         dialog = tk.Toplevel(root)
         dialog.title("Local preview • " + frame.app)
         dialog.transient(root)
-        with Image.open(io.BytesIO(frame.png)) as image:
-            dialog.photo = ImageTk.PhotoImage(image)
         tk.Label(dialog, text=f"Send only this image and the instruction to {endpoint} "
                  f"using {selected}?", wraplength=500).pack(pady=6)
         tk.Label(dialog, text=prompt, wraplength=500, height=2).pack()
-        tk.Label(dialog, image=dialog.photo).pack()
+        tk.Label(dialog, text="Drag to crop locally. Only the displayed image will be shared.").pack()
+        canvas = tk.Canvas(dialog, width=frame.width, height=frame.height, highlightthickness=0)
+        canvas.pack()
+        original = frame
+        anchor = None
+        deadline = time.monotonic() + 30
+
+        def draw(snapshot):
+            nonlocal frame, anchor
+            anchor = None
+            frame = snapshot
+            with Image.open(io.BytesIO(frame.png)) as image:
+                dialog.photo = ImageTk.PhotoImage(image)
+            canvas.delete("all")
+            canvas.create_image(0, 0, image=dialog.photo, anchor="nw")
+
+        def start_crop(event):
+            nonlocal anchor
+            if 0 <= event.x < frame.width and 0 <= event.y < frame.height:
+                anchor = (event.x, event.y)
+                share.configure(state="disabled")
+
+        def drag(event):
+            if anchor is not None:
+                canvas.delete("selection")
+                canvas.create_rectangle(*anchor, event.x, event.y, outline="#00CDA8",
+                                        width=2, tags="selection")
+
+        def finish_crop(event):
+            if anchor is None:
+                return
+            left, right = sorted((anchor[0], max(0, min(event.x, frame.width))))
+            top, bottom = sorted((anchor[1], max(0, min(event.y, frame.height))))
+            if right-left >= 4 and bottom-top >= 4:
+                draw(inspect_window.crop(frame, (left, top, right, bottom)))
+                share.configure(state="normal")
+            else:
+                canvas.delete("selection")
+
+        def reset():
+            draw(original)
+            share.configure(state="normal")
+
+        canvas.bind("<ButtonPress-1>", start_crop)
+        canvas.bind("<B1-Motion>", drag)
+        canvas.bind("<ButtonRelease-1>", finish_crop)
+        draw(frame)
 
         def dismiss():
             dialog.destroy()
             stop()
 
         def send():
+            if anchor is not None or time.monotonic() >= deadline:
+                dismiss()
+                return
             dialog.destroy()
             if g != session.generation:
                 return
@@ -410,7 +471,9 @@ def main():
         dialog.protocol("WM_DELETE_WINDOW", dismiss)
         dialog.bind("<Escape>", lambda _: dismiss())
         tk.Button(dialog, text="Discard", command=dismiss).pack(side="left", padx=10, pady=8)
-        tk.Button(dialog, text="Share once • read only", command=send).pack(side="right", padx=10)
+        tk.Button(dialog, text="Reset crop", command=reset).pack(side="left")
+        share = tk.Button(dialog, text="Share once • read only", command=send)
+        share.pack(side="right", padx=10)
         dialog.grab_set()
         dialog.after(30000, dismiss)
         expire()

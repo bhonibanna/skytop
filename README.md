@@ -74,7 +74,7 @@ Use **Test model** with a selected endpoint and vision model. After confirmation
 
 ## Read-only inspection beyond Notepad
 
-Build the native DLL and use **Inspect** with Paint or Calculator. Select the target and pause briefly. Skytop checks the process name and focused UI Automation path, captures the client area locally and displays the exact scaled image for approval. The preview expires after 30 seconds. Discard it if it contains anything sensitive. Share once sends only that snapshot and the original instruction for streaming text. It never returns an edit proposal.
+Build the native DLL and select **Inspect once** in settings for Paint, Calculator, File Explorer, Chrome, Edge, Word, Excel or PowerPoint. Choose **Inspect**. Drag over the local preview to crop it before sharing. Reset crop restores the original preview. The additional six apps are preview-only, with process and window-class checks. Select the target and pause briefly. Skytop checks the process name and focused UI Automation path, captures the client area locally and displays the exact scaled image for approval. The preview expires after 30 seconds. Discard it if it contains anything sensitive. Share once sends only that snapshot and the original instruction for streaming text. It never returns an edit proposal.
 
 This path always uses WGC. A packaged application hosted in a separate process, unsupported Windows build, unsupported GPU or mismatch in window dimensions can prevent inspection. Process names are not digital signatures. Other visible content in the window may be sensitive even if the focused element is safe.
 

@@ -16,6 +16,38 @@ class Snapshot:
     height: int
 
 
+PREVIEW_CLASSES = {
+    ("explorer.exe", "CabinetWClass"): "File Explorer",
+    ("chrome.exe", "Chrome_WidgetWin_1"): "Chrome",
+    ("msedge.exe", "Chrome_WidgetWin_1"): "Edge",
+    ("winword.exe", "OpusApp"): "Word",
+    ("excel.exe", "XLMAIN"): "Excel",
+    ("powerpnt.exe", "PPTFrameClass"): "PowerPoint",
+}
+
+
+def preview_app(name, window_class):
+    app = APPS.get(name) or PREVIEW_CLASSES.get((name, window_class))
+    if not app:
+        raise RuntimeError("Unsupported inspection target")
+    return app
+
+
+def crop(snapshot, box):
+    from PIL import Image
+    x, y, right, bottom = box
+    if not (0 <= x < right <= snapshot.width and 0 <= y < bottom <= snapshot.height):
+        raise ValueError("Invalid selection")
+    with Image.open(BytesIO(snapshot.png)) as source:
+        if source.size != (snapshot.width, snapshot.height):
+            raise ValueError("Image mismatch")
+        region = source.crop(box).convert("RGB")
+        region.info.clear()
+        out = BytesIO()
+        region.save(out, format="PNG")
+        return Snapshot(snapshot.app, out.getvalue(), *region.size)
+
+
 def identify():
     import win32gui as gui
     import win32process
@@ -24,9 +56,8 @@ def identify():
         raise RuntimeError("Select an available window")
     _, pid = win32process.GetWindowThreadProcessId(hwnd)
     name = desktop.process_name(pid)
-    if name not in APPS:
-        raise RuntimeError("Unsupported inspection target")
-    return APPS[name], desktop.Target(hwnd, pid, desktop.client_bounds(gui, hwnd), hwnd)
+    app = preview_app(name, gui.GetClassName(hwnd))
+    return app, desktop.Target(hwnd, pid, desktop.client_bounds(gui, hwnd), hwnd)
 
 
 def capture(limit, cancelled, expected=None):
