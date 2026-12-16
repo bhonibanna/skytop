@@ -1,0 +1,42 @@
+$ErrorActionPreference = 'Stop'
+$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+$env:PYTHONHOME = 'Z:\invalid-python-home'
+$env:PYTHONPATH = 'Z:\invalid-python-path'
+$target = Join-Path $env:RUNNER_TEMP 'Skytop independent test'
+$log = Join-Path $env:RUNNER_TEMP 'Skytop Install.log'
+$installer = Start-Process .\dist\Skytop-Setup.exe -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=`"$target`" /LOG=`"$log`"" -Wait -PassThru
+if ($installer.ExitCode -ne 0) { Get-Content $log -Tail 12; throw "Installation failed" }
+$runtime = Join-Path $target 'runtime\python.exe'
+& $runtime -I -B -c @'
+from pathlib import Path
+import sys, tkinter, win32gui, win32api, pythoncom, comtypes.client, audioop, ssl
+from skytop import app, voice, live, workflow, desktop, accessibility, wgc, watch
+from PIL import Image, ImageGrab
+root = Path(sys.executable).parent
+assert all(Path(p).resolve().is_relative_to(root) for p in sys.path), sys.path
+assert wgc.binding() and watch.row_engine()
+desktop.setup()
+tk = tkinter.Tk()
+tk.update()
+tk.destroy()
+assert accessibility.client()
+print("STANDALONE_IMPORTS", sys.version, root)
+'@
+if ($LASTEXITCODE) { throw "Private runtime checks failed" }
+foreach ($folder in @('DesktopDirectory','Programs')) {
+    $link = Join-Path ([Environment]::GetFolderPath($folder)) 'Skytop.lnk'
+    if (!(Test-Path $link)) { throw "Missing shortcut $folder" }
+}
+$launcher = Start-Process "$target\Skytop.exe" -PassThru
+$until = [DateTime]::UtcNow.AddSeconds(20)
+do {
+    Start-Sleep -Milliseconds 250
+    $app = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$target\runtime\pythonw.exe" -and $_.MainWindowTitle -like "Skytop*Workspace" } | Select-Object -First 1
+} until ($app -or $launcher.HasExited -or [DateTime]::UtcNow -gt $until)
+if (!$app) { throw "Standalone window did not appear" }
+if (!$app.CloseMainWindow() -or !$launcher.WaitForExit(12000) -or $launcher.ExitCode -ne 0) { throw "Standalone shutdown failed" }
+$remove = Start-Process "$target\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait -PassThru
+if ($remove.ExitCode -ne 0 -or (Test-Path $runtime)) { throw "Uninstall failed" }
+$digest = (Get-FileHash .\dist\Skytop-Setup.exe -Algorithm SHA256).Hash.ToLower()
+"$digest  Skytop-Setup.exe" | Set-Content -Encoding ascii .\dist\SHA256SUMS.txt
+Write-Output "STANDALONE_SHA256 $digest"

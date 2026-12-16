@@ -71,89 +71,18 @@ jobs:
       - name: Measure focus and streaming worker startup overlap
         if: runner.os == 'Windows'
         run: python -m benchmarks.responsiveness
-      - name: Build test-signed installer and verify installed runtime
+      - name: Bundle private Python, Tk and locked wheels
         if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          .\tools\build-installer.ps1 -TestCertificate
-          $wizard = Start-Process -FilePath .\Skytop-Setup.exe -PassThru
-          try {
-            if (!$wizard.WaitForInputIdle(10000)) { throw "Setup window unavailable" }
-            # WinForms may go input-idle while its first visible form is still loading.
-            $deadline = [DateTime]::UtcNow.AddSeconds(12)
-            do {
-              Start-Sleep -Milliseconds 150
-              $wizard.Refresh()
-              if ($wizard.HasExited) { throw "Wizard exited early: $($wizard.ExitCode)" }
-              if ($wizard.MainWindowHandle -and $wizard.MainWindowTitle -like 'Skytop*Windows setup') { break }
-            } while ([DateTime]::UtcNow -lt $deadline)
-            if (!$wizard.MainWindowHandle -or $wizard.MainWindowTitle -notlike 'Skytop*Windows setup') {
-              throw "Windows setup title unavailable"
-            }
-            if (!$wizard.CloseMainWindow() -or !$wizard.WaitForExit(5000)) { throw "Setup did not close" }
-          } finally {
-            if (!$wizard.HasExited) { $wizard.Kill() }
-          }
-          $dest = Join-Path $env:RUNNER_TEMP "Skytop signed smoke"
-          $setup = Start-Process -FilePath .\Skytop-Setup.exe -ArgumentList ('"' + $dest + '"') -PassThru -Wait
-          if ($setup.ExitCode -ne 0) { throw "Setup failed" }
-          & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import live, workflow, duplex; from skytop.watch import row_engine; assert row_engine()"
-          if ($LASTEXITCODE) { throw "Installed imports failed" }
-      - name: Test the downloadable unsigned x64 installer
+        run: .\tools\build-standalone.ps1
+      - name: Install, open and uninstall without Python on PATH
         if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          Remove-Item -LiteralPath .\Skytop-Setup.exe
-          .\tools\build-installer.ps1 -Unsigned
-          if ((Get-AuthenticodeSignature .\Skytop-Setup.exe).Status -ne 'NotSigned') { throw "Unexpected certificate" }
-          $dest = Join-Path $env:RUNNER_TEMP "Skytop download smoke"
-          $setup = Start-Process -FilePath .\Skytop-Setup.exe -ArgumentList ('"' + $dest + '"') -PassThru -Wait
-          if ($setup.ExitCode -ne 0) { throw "Download installer failed" }
-          & "$dest\runtime\Scripts\python.exe" -I -c "from skytop import app,live,workflow; from skytop.watch import row_engine; assert row_engine(); from skytop.wgc import binding; assert binding()"
-          if ($LASTEXITCODE -or !(Test-Path "$dest\Skytop.cmd")) { throw "Download runtime failed" }
-          $digest = (Get-FileHash .\Skytop-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          "$digest  Skytop-Setup.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
-          Write-Output "DOWNLOAD_SHA256 $digest"
-      - name: Save laptop test build
+        run: .\tools\test-standalone.ps1
+      - name: Save standalone Windows download
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Skytop-Windows-x64
+          name: Skytop-Standalone-Windows-x64
           if-no-files-found: error
           path: |
-            Skytop-Setup.exe
-            SHA256SUMS.txt
-  release-windows-010:
-    needs: unit
-    if: >-
-      github.event_name == 'push' &&
-      github.repository == 'bhonibanna/skytop' &&
-      github.ref == 'refs/heads/main' &&
-      github.event.before == 'a844652b5e3ced512bec22f0df7a22ccaf3eea21' &&
-      startsWith(github.event.head_commit.message, 'Merge Skytop Windows v0.1.0')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: Skytop-Windows-x64
-      - name: Verify and publish the Windows download
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sed -i 's/\r$//' SHA256SUMS.txt
-          sha256sum --check --strict SHA256SUMS.txt
-          cat > notes.md <<'NOTES'
-          **Experimental Windows build for laptop testing. Unsigned.** Physical Windows 10/11 testing, independent security review, live microphone and provider validation, and trusted publisher signing are pending. Use disposable documents and a standard Windows account.
-
-          ### Install
-          1. Use Windows x64 with Python 3.12 x64 including Tk available as python on PATH. Setup needs internet access and local PowerShell script execution permitted.
-          2. Download Skytop-Setup.exe and SHA256SUMS.txt. Compare the installer hash with Get-FileHash. Keep Windows security protections enabled.
-          3. Run setup in a new folder, then open Skytop.cmd there. To remove it, close the application and delete just that installation folder.
-
-          ### First test
-          Try the local Calculator control before configuring a model. Ctrl+Alt+Esc stops the current task. Ask and Watch require a compatible vision model. Gemini Live is optional and sends audio and window samples to Google after consent. Provider fees may apply.
-          NOTES
-          gh release create v0.1.0 Skytop-Setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Skytop v0.1.0 for Windows x64" --notes-file notes.md
+            dist/Skytop-Setup.exe
+            dist/SHA256SUMS.txt

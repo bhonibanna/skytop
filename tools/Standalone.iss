@@ -1,0 +1,30 @@
+[Setup]
+AppId=Skytop.Windows.User
+AppName=Skytop
+AppVersion=0.1.1
+AppPublisher=Skytop
+DefaultDirName={localappdata}\Programs\Skytop
+DefaultGroupName=Skytop
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\dist
+OutputBaseFilename=Skytop-Setup
+Compression=lzma2/fast
+SolidCompression=yes
+WizardStyle=modern
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+UninstallDisplayIcon={app}\Skytop.exe
+SetupLogging=yes
+CloseApplications=yes
+RestartApplications=no
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"
+[Files]
+Source: "..\standalone\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+[Icons]
+Name: "{autoprograms}\Skytop"; Filename: "{app}\Skytop.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Skytop"; Filename: "{app}\Skytop.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+[Run]
+Filename: "{app}\Skytop.exe"; Description: "Open Skytop"; Flags: nowait postinstall skipifsilent
