@@ -1,6 +1,7 @@
 """User-verified continuations. A guide never authorizes a desktop action."""
 from dataclasses import dataclass, field, replace
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 MAX_EDITS = 5
 
@@ -60,14 +61,20 @@ def checked_plan(guide, capture, propose, review, valid, retry=False, on_retry=l
             raise PlanBlocked("Repeated edit blocked. Verify the document manually.")
         if action.kind == "type" and frame.insertion is None:
             raise PlanBlocked("Clear the selection, place the caret and ask again.")
-        current = snapshot()
-        if current == frame:
-            if review is not None:
-                if review(action) is not True:
-                    raise PlanBlocked("Review model declined. No edit available.")
+        if review is None:
+            current = snapshot()
+        else:
+            # The calling COM thread owns Windows capture. Only text review runs
+            # concurrently. Its result can veto the entire task, even on drift.
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                verdict = pool.submit(review, action)
                 current = snapshot()
+                if verdict.result() is not True:
+                    raise PlanBlocked("Review model declined. No edit available.")
             if current == frame:
-                return reply, action, frame
+                current = snapshot()
+        if current == frame:
+            return reply, action, frame
         if attempt or not retry:
             raise PlanBlocked("Editor changed. Discarded the proposed edit.")
         on_retry()

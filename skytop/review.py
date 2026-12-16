@@ -31,8 +31,24 @@ def review(base, name, key, instruction, action, native):
         raw = response.read(65537)
     if len(raw) > 65536:
         return False
-    data = json.loads(raw)
-    msg = data["message"] if native else data["choices"][0]["message"]
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("Duplicate reviewer field")
+        return dict(pairs)
+
+    data = json.loads(raw, object_pairs_hook=unique)
+    if "error" in data:
+        return False
+    if native:
+        if data.get("done") is not True or data.get("done_reason") not in (None, "stop"):
+            return False
+        msg = data["message"]
+    else:
+        if len(data["choices"]) != 1 or data["choices"][0].get("finish_reason") != "stop":
+            return False
+        msg = data["choices"][0]["message"]
+    if msg.get("refusal"):
+        return False
     if msg.get("tool_calls") or msg.get("function_call"):
         return False
     verdict = json.loads(msg["content"], object_pairs_hook=list)

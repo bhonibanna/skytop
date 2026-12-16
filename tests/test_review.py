@@ -7,10 +7,13 @@ from skytop.transport import Transport
 
 
 class Review(unittest.TestCase):
-    def call(self, content, native=False):
+    def call(self, content, native=False, complete=True):
         with patch("urllib.request.build_opener") as opener:
             msg = {"message": {"content": content}}
-            payload = msg if native else {"choices": [msg]}
+            if native:
+                payload = dict(msg, done=complete)
+            else:
+                payload = {"choices": [dict(msg, finish_reason="stop" if complete else "length")]}
             response = opener.return_value.open.return_value.__enter__.return_value
             response.read.return_value = json.dumps(payload).encode()
             verdict = review("http://localhost", "fast", "", "write", Action("type", text="a"), native)
@@ -31,3 +34,7 @@ class Review(unittest.TestCase):
         with Transport() as transport:
             with self.assertRaises(ValueError):
                 transport.query((), b"private", False, lambda: False, proposal=Action("click"))
+
+    def test_incomplete_positive_is_not_consent(self):
+        for native in (True, False):
+            self.assertFalse(self.call('{"verdict":"allow_review"}', native, False))

@@ -456,7 +456,7 @@ def main():
         if reviewer and reviewer == selected:
             status.set("Choose a distinct review model or clear it.")
             return
-        review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit."
+        review_notice = (f" Additional text-only check by {reviewer} includes the instruction and proposed edit, even if the editor changes."
                          if reviewer else "")
         scope = "up to 12 changed images over 60 seconds" if live else "one editor image"
         retry = not live and replan.get()
@@ -517,7 +517,7 @@ def main():
                                            draft if streaming else None, plan=streaming)
 
                 def review(action):
-                    events.put(("tick", g, "Checking proposed edit with review model…"))
+                    events.put(("tick", g, "Checking editor and review model together…"))
                     return transport.query((endpoint, reviewer, key, prompt), None,
                                            protocol, lambda: not valid(),
                                            proposal=action, timeout=10)

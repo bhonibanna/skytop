@@ -45,7 +45,7 @@ class ReplanTests(unittest.TestCase):
         with self.assertRaises(PlanBlocked):
             self.plan([self.first, self.second], False)
         self.propose.assert_called_once()
-        self.review.assert_not_called()
+        self.review.assert_called_once()
 
     def test_recheck_after_review(self):
         a, b = self.first, self.second
@@ -72,3 +72,20 @@ class ReplanTests(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             self.plan([replace(self.first, target=2)])
         self.propose.assert_not_called()
+
+    def test_review_overlaps_local_check_and_waits_for_final_capture(self):
+        from threading import Event
+        from skytop.guide import checked_plan
+        started, captured = Event(), Event()
+        samples = []
+        def review(action):
+            started.set()
+            return captured.wait(2)
+        def capture():
+            samples.append(True)
+            if len(samples) == 2:
+                self.assertTrue(started.wait(2))
+                captured.set()
+            return self.first
+        checked_plan(Guide(1, ()), capture, self.propose, review, lambda: True)
+        self.assertEqual(len(samples), 3)
