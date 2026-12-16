@@ -4,7 +4,7 @@ Experimental independent Windows assistant. See [architecture](ARCHITECTURE.md) 
 
 ## First run in 0.1.5
 
-No account is needed to use the dock. Type **help**, **open Notepad**, **open Calculator**, **open Paint**, **draw**, **press plus**, **scroll Edge down** or **read answer**. With no model selected, Voice listens for one Windows speech command for 12 seconds after permission. Unrecognized phrases stay local. The speech recognizer and language must be available on the computer. Local commands are deterministic and do not interpret screenshots.
+No account is needed to use the dock. Type **help**, **open Notepad**, **open Calculator**, **open Paint**, **draw**, **press plus**, **scroll Edge down** or **read answer**. Use Voice for a private two-minute local command session in the standalone build. Unrecognized phrases stay local. The speech recognizer and language must be available on the computer. Local commands are deterministic and do not interpret screenshots.
 
 For screen understanding use **AI options**. If a previously saved connection is active, disconnect first. Skytop never purchases credits or changes providers automatically.
 
@@ -227,3 +227,9 @@ Design reference [Skydive walkthrough](https://learn.chatgpt.com/docs/features/s
 - Draw then focus the selected app. Drag to highlight, Shift-drag for freehand, right click to clear. The overlay blocks underlying pointer input and disappears on Esc, focus change or after 45 seconds. Local only, no document changes.
 - Type “scroll Edge down then scroll Word up” and choose Run steps. In Talk, say “run workflow scroll Edge down then scroll Word up”. Allow window checks, then review before movement. One visible restored window per app and a focused UI Automation scroll area are required. Up to four distinct supported apps. User input cancels subsequent steps. Workspace still handles explicit reviewed edits. No arbitrary AI-generated actions.
 - Windows manual checks remain for audio levels, recognition during playback, monitor scaling, ink alignment and foreground restrictions across real browser and Office versions.
+
+### Hands-free Windows commands (standalone 0.1.6)
+
+Close the old Windows Speech Recognition toolbar first. Click the orb or **Voice**, approve two minutes of local command listening and wait for Listening. Say “open Downloads”, “open Chrome”, “open Spotify”, “open YouTube”, “maximize window” or “stop listening”. Ctrl+Alt+Esc stops the session. No app selection, Send button or AI login is required. The default microphone and an installed Windows English speech engine are required. English commands are preferred. Experimental “Chrome kholo” variants use English pronunciation. Nearby speech can trigger commands.
+
+The private listener uses System.Speech and a local vocabulary from Windows AppsFolder. Only distinct supported labels are offered. Certain utilities, ambiguous or complex names and arbitrary command lines are excluded. The app requests a launch, it does not verify that every app has opened. No arbitrary desktop automation. **AI Talk** is separate and still uses shared Windows dictation with a configured model and limited capture scope. Use **Screen** to change that target. Source builds require the standalone helper for hands-free commands.

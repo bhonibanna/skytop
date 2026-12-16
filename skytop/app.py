@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .core import Session
-from . import free_cloud, companion, access
+from . import free_cloud, companion, access, handsfree
 from .conversation import Budget, SwitchToText
 from .guide import Guide, PlanBlocked, checked_plan
 from .transport import Transport
@@ -1207,6 +1207,38 @@ def main():
         display("")
         launch(g, chat, probe=view.probe, label=view.app, tall=True)
 
+    voice_generation = None
+
+    def commands():
+        nonlocal voice_generation
+        if voice_generation == session.generation:
+            stop()
+            return
+        stop()
+        g = session.generation
+        if not messagebox.askokcancel("Hands-free commands",
+                "Listen on your default microphone for 2 minutes? Nearby speech can open installed "
+                "apps, folders and supported websites or resize the active window. "
+                "Skytop sends no audio or screenshots to an AI provider. "
+                "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel") or g != session.generation:
+            return
+        voice_generation = g
+        compact(True, tall=True)
+        activity.set("Voice")
+        status.set("Loading installed app names. Wait for Listening…")
+        levels.delete("all")
+        levels.pack(fill="x")
+        waveform[:] = [0]*42
+        def worker():
+            try:
+                message = handsfree.listen(lambda: session.generation != g,
+                    lambda text: events.put(("tick", g, text)),
+                    lambda value: events.put(("voice_meter", g, value)))
+            except Exception:
+                message = "Private speech listener could not start. Check speech language and microphone."
+            events.put(("voice_end", g, message))
+        threading.Thread(target=worker, daemon=True).start()
+
     def sound(listen, duplex=False, local=False):
         stop()
         g = session.generation
@@ -1247,6 +1279,13 @@ def main():
         while not events.empty():
             kind, g, data = events.get_nowait()
             if g != session.generation:
+                continue
+            if kind == "voice_meter":
+                voice_level(data)
+                continue
+            if kind == "voice_end":
+                stop()
+                status.set(data)
                 continue
             if kind == "local_phrase":
                 activity.set("Idle")
@@ -1317,6 +1356,9 @@ def main():
                 correction.focus_force()
                 continue
             if kind == "summon":
+                if voice_generation == g:
+                    stop()
+                    continue
                 if text_switch is not None:
                     text_switch.set()
                     continue
@@ -1499,7 +1541,12 @@ def main():
     target_box = ttk.Combobox(top, width=13, state="readonly", textvariable=target_app,
                               values=("Notepad", *inspect_window.APPS.values(),
                                       *inspect_window.PREVIEW_CLASSES.values()))
-    target_box.pack(side="left", padx=10)
+    def toggle_screen():
+        if target_box.winfo_manager():
+            target_box.pack_forget()
+        else:
+            target_box.pack(side="left", padx=4)
+
 
     def button(parent, title, callback, color="#243B53", fg="white"):
         b = tk.Button(parent, text=title, command=callback, bg=color, fg=fg,
@@ -1531,23 +1578,18 @@ def main():
                    "Local commands ready. Select AI options for screen questions.")
 
     def submit(mode):
+        if mode == "voice":
+            commands()
+            return
         if mode == "send" and local_request(instruction.get()):
             return
         if not name.get().strip():
-            if mode == "voice":
-                stop()
-                if messagebox.askokcancel("Local voice command",
-                        "Listen with Windows speech for one command (12 seconds)? Try open Notepad. "
-                        "No screen or model request. Nearby speech may trigger an app launch.",
-                        default="cancel"):
-                    sound(True, local=True)
-            else:
-                status.set(access.HELP)
+            status.set(access.HELP)
             return
         app = target_app.get()
-        if mode == "voice" or mode == "watch":
+        if mode in ("talk", "watch"):
             live_app.set(app)
-            if mode == "voice":
+            if mode == "talk":
                 talk()
                 return
         if not instruction.get().strip():
@@ -1569,7 +1611,8 @@ def main():
     compose = tk.Frame(dock, bg="#243B53", padx=6, pady=5)
     compose.pack(fill="x", pady=(8, 4))
     send_btn = button(compose, "Send", lambda: submit("send"), mint, navy)
-    voice_btn = button(compose, "Voice", lambda: submit("voice"))
+    voice_btn = button(compose, "Voice", commands, mint, navy)
+    talk_btn = button(compose, "AI Talk", lambda: submit("talk"))
     watch_btn = button(compose, "Watch", lambda: submit("watch"))
     field = tk.Entry(compose, textvariable=instruction, bg="#243B53", fg="white",
                      insertbackground=mint, relief="flat", font=("Segoe UI", 12), width=10)
@@ -1580,12 +1623,13 @@ def main():
         app = target_app.get()
         supported = app in ("Notepad", *inspect_window.APPS.values())
         watch_btn.configure(state="normal" if supported else "disabled")
-        voice_btn.configure(state="normal" if supported or not name.get().strip() else "disabled")
+        talk_btn.configure(state="normal" if supported and name.get().strip() else "disabled")
         send_btn.configure(text="Ask" if app == "Notepad" else "Send")
         status.set("Notepad edits require review." if app == "Notepad" else
                    "Preview before sharing. Voice and Watch available." if supported else
                    "One image only. Review and crop before sharing.")
 
+    talk_btn.configure(state="disabled")
     target_app.trace_add("write", target_changed)
     name.trace_add("write", target_changed)
     extras = tk.Frame(dock, bg=navy)
@@ -1595,6 +1639,7 @@ def main():
                    activebackground=navy, activeforeground="white", selectcolor=navy,
                    borderwidth=0).pack(side="left")
     target_box.bind("<<ComboboxSelected>>", lambda _: follow_app.set(False))
+    button(extras, "Screen", toggle_screen)
     button(extras, "Draw", draw_local)
     button(extras, "Run steps", auto_scroll)
     tk.Label(extras, text="Ctrl+Alt+Esc stops", bg=navy, fg="#BCD3E7",
@@ -1607,7 +1652,7 @@ def main():
                 detected = companion.foreground()
                 if detected and detected != target_app.get():
                     target_app.set(detected)
-                    status.set(f"Detected {detected}. Select an app manually to lock it.")
+                    status.set(f"Detected {detected}. Voice opens apps directly. Screen selects a capture target.")
             except Exception:
                 pass
         root.after(500, detect)
@@ -1652,7 +1697,7 @@ def main():
         use_free(saved)
     switch(True)
     if not saved:
-        status.set("Try “open Notepad” or “help”. For screen questions choose AI options.")
+        status.set("Click Voice and say “open Downloads”. No app selection needed.")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     root.after(50, poll)
     root.mainloop()
