@@ -515,7 +515,7 @@ def main():
                             reader.submit(text)
                     count = watch.monitor(lambda: view.sample(target, stopped, cache),
                                           describe, publish, valid, activity=desktop.last_input,
-                                          stopped=stopped,
+                                          stopped=stopped, restart=transport.restart,
                                           discard=lambda n: events.put(("discard", g, n)))
                 events.put(("done", g, f"Watch ended after {count} requests."))
             else:

@@ -123,6 +123,7 @@ def monitor(capture, infer, publish, valid, **kwargs):
     return 1
 
 class FakeTransport:
+    def restart(self): raise AssertionError("No stale frames expected")
     def __enter__(self): return self
     def __exit__(self, *args): pass
     def query(self, config, frame, native, cancel, publish):

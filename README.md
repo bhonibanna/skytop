@@ -24,7 +24,7 @@ Native control uses focused child HWNDs and bounded window messages, with no glo
 
 ## Read-only Watch and provider choice
 
-Watch checks the same focused Notepad window. It waits for a 220 ms quiet period after bursts of input, spaces requests at least 500 ms apart, and counts inference time toward that spacing. Idle sampling backs off to 800 ms. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact panel streams updates with a time and request budget indicator. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
+Watch checks the same selected window. It waits for a 220 ms quiet period after bursts of input, spaces requests at least 500 ms apart, and counts inference time toward that spacing. Idle sampling backs off to 800 ms. It sends at most 12 distinct consecutive frames within a 60-second consent window. Each request is independent. The compact panel streams updates with a time and request budget indicator. Stop invalidates late replies and ends the per-session network worker. Focus is checked during sampling and while waiting for responses. A switch away and back between checks can go unnoticed.
 
 Select Native Ollama for its /api/chat image format and enter a server root without /v1. Leave unchecked for OpenAI-compatible chat completions. Changing the protocol restores the corresponding loopback default. No proxy, redirect, automatic provider fallback or silent retry. Ask requires a vision model capable of the JSON plan format.
 
@@ -110,7 +110,7 @@ Watch compares complete RGB frames before encoding. Unchanged pixels reuse a sin
 
 ### Floating controls
 
-When available, Ctrl+Alt+Space brings Skytop forward and focuses Instruction. It never opens the microphone, captures the screen or submits a request. This shortcut is inactive during compact sessions and modal prompts. Ctrl+Alt+Esc remains the separate emergency stop. Hide settings gives the response more room. Watch streams provisional text into the floating view, with a separate trusted activity header, time remaining and completed request count. Stop restores the previous panel size.
+When available, Ctrl+Alt+Space brings Skytop forward and focuses Instruction. It never opens the microphone, captures the screen or submits a request. During Talk it interrupts for typed input. Other compact sessions and modal prompts ignore it. Ctrl+Alt+Esc remains the separate emergency stop. Hide settings gives the response more room. Watch streams provisional text into the floating view, with a separate trusted activity header, time remaining and completed request count. Stop restores the previous panel size.
 
 ### Spoken Watch
 
@@ -134,7 +134,7 @@ Ask checks editor pixels and insertion position locally after planning and again
 
 ### Watch freshness during input
 
-If Windows reports input during a Watch request, Skytop checks the editor again locally before displaying the completed response or starting narration. Changed pixels or further input during that check discard the result. The discarded request still counts toward the sharing limit. An unchanged editor after mouse movement does not require a second model call. Draft text may already have appeared. This check does not detect all changes made without user input or interrupt audio already playing.
+Watch samples locally about every 800 ms while waiting for a provider and checks the selected region again locally before displaying the completed response or starting narration. Changed pixels or further input during that check discard the result. The discarded request still counts toward the sharing limit. An unchanged editor after mouse movement does not require a second model call. Draft text may already have appeared. This check does not detect all changes made without user input or interrupt audio already playing.
 
 ### Native Watch comparison
 
@@ -149,3 +149,5 @@ During Talk, press Ctrl+Alt+Space (when registered) to interrupt and type. Wait 
 The optional review model receives each eligible proposal and the instruction concurrently with local editor verification. Even a proposal invalidated by an editor change can reach this model. No image goes to the reviewer. A veto, refusal, timeout or incomplete response blocks the edit. OpenAI-compatible reviewers must return one choice with finish_reason stop. Native Ollama must report done. A positive verdict still requires a fresh local check and human approval.
 
 The live dock shows remaining Talk time and the typing shortcut when registered. The Windows workflow exercises the switch with simulated speech events, calls the installed Rust DLL, and checks that changing a DLL after packaging prevents installation. The manifest detects corruption but does not authenticate the publisher.
+
+If the selected region changes during inference, Watch discards the pending response and replaces its network worker before another request. A moving scene can consume the budget without producing a stable answer. Each submitted frame counts even when superseded. Local sampling runs during transport polls and may pause during native or blocking calls. This is sampled vision, not a provider video stream.

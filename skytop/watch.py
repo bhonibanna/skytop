@@ -47,7 +47,7 @@ class FrameCache:
 
 
 def monitor(capture, infer, publish, valid, clock=time.monotonic, sleep=time.sleep,
-            *, activity=None, stopped=lambda: False, discard=lambda n: None):
+            *, activity=None, stopped=lambda: False, discard=lambda n: None, restart=None):
     deadline = clock() + 60
     sent = 0
     previous = None
@@ -90,22 +90,43 @@ def monitor(capture, infer, publish, valid, clock=time.monotonic, sleep=time.sle
         # Count time inside inference towards pacing. No queued screenshots.
         earliest = clock() + .5
         next_sample = earliest
+        stale = False
+        next_check = clock() + .8
+
+        def superseded():
+            # Poll on the capture thread so COM ownership never changes.
+            nonlocal stale, next_check
+            if cancelled() or stale:
+                return True
+            if restart is not None and clock() >= next_check:
+                stale = capture().png != frame.png
+                next_check = clock() + .8
+                return stale or cancelled()
+            return False
+
         try:
-            reply = infer(frame, cancelled)
+            reply = infer(frame, superseded)
         except InterruptedError:
             if cancelled():
                 break
-            raise
+            if not stale:
+                raise
         if cancelled():
             break
+        if stale:
+            discard(sent)
+            previous = None
+            if sent < 12 and not cancelled():
+                restart()
+            continue
         # Cursor movement updates last-input too. Compare locally before dropping
         # a reply so harmless movement does not cause another paid request.
-        if activity and activity() != stamp:
-            before = activity()
+        if restart is not None or (activity and activity() != stamp):
+            before = activity() if activity else None
             current = capture()
             if cancelled():
                 break
-            if current.png != frame.png or activity() != before:
+            if current.png != frame.png or (activity and activity() != before):
                 discard(sent)
                 previous = None
                 continue

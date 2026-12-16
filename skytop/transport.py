@@ -38,6 +38,13 @@ class Transport:
         self.process.start()
         child.close()
 
+    def restart(self):
+        """A cancelled query may still write to its pipe. Never read it again."""
+        replacement = Transport()
+        self.pipe, replacement.pipe = replacement.pipe, self.pipe
+        self.process, replacement.process = replacement.process, self.process
+        replacement.close()
+
     def close(self):
         self.pipe.close()
         if self.process.is_alive():

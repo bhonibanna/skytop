@@ -25,3 +25,14 @@ class Integration(TestCase):
         with patch("skytop.core.time.monotonic", side_effect=[0, 31]):
             session.propose(0, Action("click"), None)
             self.assertIsNone(session.consume(0))
+
+    def test_restart_drops_old_pipe(self):
+        from skytop.transport import Transport
+        from skytop.desktop import Context
+        with fixture() as (url, paths), Transport() as worker:
+            previous = worker.pipe
+            worker.restart()
+            self.assertTrue(previous.closed)
+            result = worker.query((url, "m", "", "read"), Context(None, b"x", 10, 10),
+                                  False, lambda: False)
+            self.assertEqual(result[0], "fixture")

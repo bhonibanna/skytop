@@ -131,3 +131,22 @@ class MonitorTests(TestCase):
             self.assertEqual(cache.rows, (3, 4))
         cache.encode(image)
         self.assertEqual(cache.rows, (0, 0))
+
+    def test_autonomous_change_cuts_off_inflight_worker(self):
+        now = [0.]
+        results = []
+        dropped = []
+        restarts = []
+        def capture():
+            return SimpleNamespace(png=b"A" if now[0] < .7 else b"B")
+        def infer(frame, cancel):
+            if frame.png == b"A":
+                now[0] = .81
+                self.assertTrue(cancel())
+                raise InterruptedError()
+            return frame.png
+        count = watch.monitor(capture, infer, lambda n, r: results.append(r), lambda: True,
+                              clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0]+s),
+                              restart=lambda: restarts.append(True), discard=dropped.append,
+                              stopped=lambda: now[0] >= 2)
+        self.assertEqual((count, dropped, results, restarts), (2, [1], [b"B"], [True]))
