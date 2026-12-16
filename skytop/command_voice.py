@@ -1,0 +1,177 @@
+"""Private PCM processing. No prompts, network, audio files or model-generated actions."""
+from collections import deque
+import audioop
+import queue
+import re
+import struct
+import subprocess
+import threading
+import time
+from . import handsfree as hf
+
+
+class Segmenter:
+    """20 ms frames with pre-roll, adaptive noise floor and a short trailing pause."""
+    def __init__(self):
+        self.pre = deque(maxlen=12)
+        self.noise = 32.
+        self.recent = deque(maxlen=5)
+        self.active = False
+        self.clear()
+
+    def clear(self):
+        self.active = False
+        self.frames = []
+        self.quiet = self.voiced = 0
+        self.pre.clear()
+        self.recent.clear()
+
+    def feed(self, block):
+        if len(block) != 640:
+            raise ValueError("Invalid microphone frame")
+        power = audioop.rms(block, 2)
+        voice = power >= max(85, self.noise*(1.8 if self.active else 2.8))
+        if not self.active:
+            self.pre.append(block)
+            self.recent.append(voice)
+            if not voice:
+                self.noise = .95*self.noise+.05*power
+            if sum(self.recent) >= 3:
+                self.active = True
+                self.voiced = sum(self.recent)
+                self.frames = list(self.pre)
+            return None
+        if voice:
+            self.voiced += 1
+            self.quiet = 0
+        else:
+            self.quiet += 1
+        if len(self.frames) < 210:
+            self.frames.append(block)
+        if self.quiet < 14:
+            return None
+        # Drop overlong speech entirely rather than executing a truncated request.
+        clip = b"".join(self.frames) if len(self.frames)<210 and self.voiced>=9 else None
+        self.clear()
+        return clip
+
+
+def match(transcript, table):
+    words = hf.normalize(transcript).strip(" .,!?")
+    words = re.sub(r"^(?:(?:hey )?skytop[, ]+|please |can you |could you )", "", words)
+    words = re.sub(r",? please$", "", words)
+    words = re.sub(r"^open up ", "open ", words)
+    words = words.replace("you tube", "youtube").replace("g mail", "gmail")
+    if words in ("stop", "stop listening"):
+        return "stop listening"
+    return words if words in table else None
+
+
+def reader(pipe, inbox):
+    try:
+        for line in pipe:
+            inbox.put(line.decode("utf-8", "replace").strip())
+    finally:
+        inbox.put("EXIT")
+
+
+def capture(pipe, inbox, meter, done):
+    segment = Segmenter()
+    peak = 0
+    n = 0
+    try:
+        while not done.is_set():
+            block = pipe.read(640)
+            if len(block)!=640:
+                break
+            peak = max(peak, audioop.max(block, 2))
+            n += 1
+            if n%5 == 0:
+                meter(hf.peak_level(peak))
+                peak = 0
+            clip = segment.feed(block)
+            if clip:
+                inbox.put(("clip", time.monotonic()-.28, clip))
+    finally:
+        inbox.put("MIC_END")
+
+
+def run(helper, index, table, stopped, notify, meter, continuous, execute, fixture=False):
+    root = helper.parent
+    opts = dict(cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    done = threading.Event()
+    inbox = queue.Queue()
+    mic = None
+    notify("Loading offline speech…")
+    with subprocess.Popen([str(root/"SkytopASR.exe")], stdin=subprocess.PIPE, **opts) as asr:
+        try:
+            threading.Thread(target=reader, args=(asr.stdout, inbox), daemon=True).start()
+            deadline = time.monotonic()+15
+            waiting = deque()
+            pending = None
+            ended = False
+            last_action = None
+            last_time = 0
+            while not stopped() and time.monotonic()<deadline:
+                try:
+                    event = inbox.get(timeout=.04)
+                except queue.Empty:
+                    if pending and time.monotonic()-pending>6:
+                        return "Speech decoder timed out. Restart Voice."
+                    continue
+                if stopped():
+                    break
+                if event == "READY" and mic is None:
+                    mic = subprocess.Popen([str(helper), "--fixture" if fixture else "--pcm", str(index)],
+                                           stdin=subprocess.DEVNULL, **opts)
+                    threading.Thread(target=capture, args=(mic.stdout,inbox,meter,done), daemon=True).start()
+                    notify("Listening • Whisper English • Say “open Chrome”")
+                    deadline = time.monotonic()+120 if not continuous else float("inf")
+                elif event == "EXIT":
+                    return "Offline speech engine unavailable."
+                elif event == "MIC_END":
+                    if not fixture:
+                        return hf.ERRORS["MIC"]
+                    ended = True
+                elif isinstance(event, tuple):
+                    if len(waiting)<2:
+                        waiting.append(event[1:])
+                elif event.startswith("TEXT") and pending:
+                    transcript = event[4:].strip()
+                    phrase = match(transcript, table)
+                    now = time.monotonic()
+                    delay = now-pending
+                    pending = None
+                    if phrase == "stop listening":
+                        return "Microphone off."
+                    if delay>3 and not fixture:
+                        notify("Slow response. Stale command skipped.")
+                    elif not phrase:
+                        notify("Heard: "+transcript[:85]+" • No matching command." if transcript else
+                               "Speech detected, no words decoded.")
+                    elif phrase != last_action or now-last_time>1.5:
+                        last_time, last_action = now, phrase
+                        if stopped():
+                            break
+                        try:
+                            execute(table[phrase])
+                            notify(f"“{transcript[:65]}” • {int(delay*1000)} ms to dispatch")
+                        except Exception:
+                            notify("Recognized “"+phrase+"” but Windows could not perform it.")
+                if not pending and waiting:
+                    pending, clip = waiting.popleft()
+                    asr.stdin.write(struct.pack("<I",len(clip)//2)+clip)
+                    asr.stdin.flush()
+                if ended and not pending and not waiting:
+                    return "Fixture complete"
+            return "Microphone off." if mic else "Speech engine took too long to load."
+        finally:
+            done.set()
+            for proc in (mic,asr):
+                if proc:
+                    if proc.poll() is None:
+                        proc.kill()
+                    proc.wait()
+            if mic:
+                mic.stdout.close()

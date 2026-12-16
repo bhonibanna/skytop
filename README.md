@@ -245,3 +245,9 @@ Say **Open Chrome**, wait for the listening indicator again and say **Open YouTu
 Use **Mic test** from the listening bar or dock, select the input, then **Record & play 3s**. Recognition stops during this test. The helper captures 16 kHz mono audio in memory and plays it on the default output. Try another input if playback is silent. **Start listening** saves the selected name and index for hands-free commands. Re-select after device changes. AI Talk and Gemini Live have separate audio paths.
 
 The meter shows peak sample level from the same buffer stream fed into command recognition. A signal can include background noise. Uncertain guesses do not execute. The Windows build feeds synthetic PCM through this stream to test level reporting and recognition. Physical recording and playback still need laptop testing.
+
+### 0.1.9 standalone voice commands
+
+The standalone command listener uses a bundled English Whisper tiny.en model on CPU. No model login, network inference or separate model install. Audio is handled in memory. Only short standalone commands matching the local catalog run. Try “Open Chrome”, pause, then “Open YouTube”. A displayed transcript is an estimate. The time shown is from the last detected voice frame to command dispatch, including a 280 ms pause, excluding app launch. Use Stop to cancel. Automatic listening can pick up speech from nearby people or speakers. AI Talk remains separate.
+
+The Windows test sends synthetic speech through the bundled listener, speech segmentation, decoder and command matching with a simulated launcher. It does not test the microphone, real accents, or browser startup. This build is experimental.

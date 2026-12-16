@@ -55,6 +55,14 @@ with subprocess.Popen([str(root.parent / "SkytopASR.exe")], cwd=root.parent, std
         print("WHISPER_TEST",proc.stdout.readline(),int(1000*(time.monotonic()-begin)))
     proc.stdin.close()
     assert proc.wait(timeout=10)==0
+# command fixture
+from skytop import command_voice
+executed=[]
+commands["open google chrome"]=commands["open chrome"]
+result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("WHISPER_PIPE",msg),lambda value:None,False,executed.append,fixture=True)
+print("WHISPER_RESULT",result,[x[0] for x in executed])
+assert result == "Fixture complete"
+assert executed==[commands["open chrome"], commands["open youtube"]]
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)
 child.start()

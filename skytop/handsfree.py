@@ -307,6 +307,9 @@ def session(helper, entries, stopped, notify, meter, continuous=False):
     index = microphones().get(selected_mic())
     if index is None:
         return "Selected microphone disconnected. Use Mic test to choose another."
+    if (helper.parent/"SkytopASR.exe").is_file():
+        from .command_voice import run
+        return run(helper, index, commands, stopped, notify, meter, continuous, execute)
     with subprocess.Popen([str(helper), "--input", str(index)], cwd=helper.parent, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
