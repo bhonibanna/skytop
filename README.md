@@ -135,3 +135,7 @@ Ask checks editor pixels and insertion position locally after planning and again
 ### Watch freshness during input
 
 If Windows reports input during a Watch request, Skytop checks the editor again locally before displaying the completed response or starting narration. Changed pixels or further input during that check discard the result. The discarded request still counts toward the sharing limit. An unchanged editor after mouse movement does not require a second model call. Draft text may already have appeared. This check does not detect all changes made without user input or interrupt audio already playing.
+
+### Native Watch comparison
+
+Install x64 MSVC Rust (rustc on PATH) alongside Visual Studio before running native/build.cmd. The build runs Rust tests and creates skytop_vision.dll for exact RGB row comparison. Watch retains one immutable RGB buffer and PNG in memory. A source checkout without the DLL compares complete byte strings. Changed frames still share the entire approved editor region. The local row span never grants permission to edit.

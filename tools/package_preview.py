@@ -8,7 +8,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 FILES = (
     "LICENSE", "THIRD_PARTY.md", "README.md", "windows.lock",
     "licenses/Freefall-MIT.txt", "tools/install.ps1", "docs/windows-test.md",
-    "skytop/skytop_capture.dll",
+    "skytop/skytop_capture.dll", "skytop/skytop_vision.dll",
 )
 MODULES = (
     "__init__", "accessibility", "app", "calculator", "conversation", "core", "desktop",
@@ -25,7 +25,7 @@ def contents(root):
                 or path.stat().st_size > 20_000_000):
             raise ValueError(f"Missing or unexpected build input {name}")
         files[name] = path.read_bytes()
-    if not files["skytop/skytop_capture.dll"].startswith(b"MZ"):
+    if any(not data.startswith(b"MZ") for name, data in files.items() if name.endswith(".dll")):
         raise ValueError("Build the Windows capture DLL first")
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(data).hexdigest()}  {name}\n"

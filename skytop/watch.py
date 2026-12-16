@@ -1,23 +1,47 @@
 """One live request, one cached frame, bounded screen-sharing consent."""
 import time
+import ctypes
+import sys
+from pathlib import Path
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def row_engine():
+    path = Path(__file__).resolve().with_name("skytop_vision.dll")
+    if sys.platform != "win32" or not path.exists():
+        return None
+    fn = ctypes.CDLL(str(path), winmode=0x800).skytop_rows
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_size_t]
+    fn.restype = ctypes.c_int64
+    return fn
+
 
 
 class FrameCache:
     """Watch-only RGB cache. Never used to validate an edit."""
     def __init__(self):
-        self.image = None
-        self.png = None
+        self.raw = self.size = self.png = None
+        self.rows = None
 
     def encode(self, image):
-        from PIL import ImageChops
         from io import BytesIO
-        previous = self.image
-        if (image.mode == "RGB" and previous is not None and previous.size == image.size
-                and ImageChops.difference(image, previous).getbbox() is None):
-            return self.png
+        raw = image.tobytes() if image.mode == "RGB" else None
+        self.rows = (0, image.height)
+        if raw is not None and self.raw is not None and self.size == image.size:
+            compare = row_engine()
+            if compare and len(raw) == len(self.raw):
+                span = compare(self.raw, raw, len(raw), image.width * 3)
+                if span < 0:
+                    raise ValueError("Invalid frame layout")
+                self.rows = (span >> 32, span & 0xffffffff)
+            elif raw == self.raw:
+                self.rows = (0, 0)
+            if self.rows == (0, 0):
+                return self.png
         stream = BytesIO()
         image.save(stream, format="PNG", compress_level=2)
-        self.image = image if image.mode == "RGB" else None
+        self.raw, self.size = raw, image.size
         self.png = stream.getvalue()
         return self.png
 

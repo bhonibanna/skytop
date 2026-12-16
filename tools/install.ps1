@@ -24,7 +24,7 @@ if (Test-Path -LiteralPath $manifest) {
         }
         $verified[$name] = $true
     }
-    foreach ($required in @('windows.lock','tools/install.ps1','skytop/app.py','skytop/skytop_capture.dll')) {
+    foreach ($required in @('windows.lock','tools/install.ps1','skytop/app.py','skytop/skytop_capture.dll','skytop/skytop_vision.dll')) {
         if (!$verified.ContainsKey($required)) { throw "Incomplete preview" }
     }
     foreach ($module in (Get-ChildItem -LiteralPath (Join-Path $source 'skytop') -File -Filter '*.py')) {
@@ -47,6 +47,8 @@ Invoke-Checked $exe @("-I","-m","pip","check")
 $site = Join-Path $dest "runtime\Lib\site-packages\skytop"
 New-Item -ItemType Directory -Path $site | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $source 'skytop') -File -Filter '*.py' | Copy-Item -Destination $site
+$vision = Join-Path $source 'skytop\skytop_vision.dll'
+if (Test-Path -LiteralPath $vision) { Copy-Item -LiteralPath $vision -Destination $site }
 $dll = Join-Path $source 'skytop\skytop_capture.dll'
 if (Test-Path -LiteralPath $dll) { Copy-Item -LiteralPath $dll -Destination $site }
 foreach ($name in @('LICENSE','THIRD_PARTY.md','licenses','windows.lock','README.md')) {

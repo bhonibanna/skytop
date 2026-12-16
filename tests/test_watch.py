@@ -116,3 +116,18 @@ class MonitorTests(TestCase):
             self.assertEqual(sent, 2 if changed else 1)
             self.assertEqual(dropped, [1] if changed else [])
             self.assertEqual(answers, [b"new"] if changed else [b"old"])
+
+    def test_mutated_source_never_reuses_old_png(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Needs Pillow")
+        image = Image.new("RGB", (3, 4))
+        cache = watch.FrameCache()
+        first = cache.encode(image)
+        image.putpixel((2, 3), (0, 0, 1))
+        self.assertNotEqual(first, cache.encode(image))
+        if watch.row_engine():
+            self.assertEqual(cache.rows, (3, 4))
+        cache.encode(image)
+        self.assertEqual(cache.rows, (0, 0))
