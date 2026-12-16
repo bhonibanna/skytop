@@ -51,3 +51,14 @@ class Commands(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execute(("site", "file:///unknown"))
             self.assertEqual(launch.call_count, 2)
+
+    def test_raw_levels_use_log_scale_and_clamp(self):
+        self.assertEqual(hf.peak_level(0), 0)
+        self.assertEqual(hf.peak_level(32768), 100)
+        self.assertEqual(hf.peak_level(16384), 90)
+        self.assertLess(hf.peak_level(100), hf.peak_level(1000))
+
+    def test_suggestion_cannot_launch(self):
+        execute = Mock()
+        hf.handle("UNSURE launch chrome", {"launch chrome": ("chrome", None)}, lambda: False, Mock(), execute)
+        execute.assert_not_called()

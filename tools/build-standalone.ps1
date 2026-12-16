@@ -4,7 +4,7 @@ python tools/standalone.py
 if ($LASTEXITCODE) { throw "Runtime assembly failed" }
 $speech = Get-ChildItem "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Speech" -Filter System.Speech.dll -Recurse | Select-Object -First 1
 if (!$speech) { throw 'System.Speech missing' }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/reference:$($speech.FullName)" /out:standalone\SkytopListener.exe tools\Listener.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/reference:$($speech.FullName)" /out:standalone\SkytopListener.exe tools\Listener.cs tools\MicStream.cs
 if ($LASTEXITCODE) { throw 'Listener compilation failed' }
 & .\standalone\SkytopListener.exe --test
 if ($LASTEXITCODE) { throw 'Speech grammar test failed' }

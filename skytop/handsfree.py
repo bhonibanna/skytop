@@ -22,10 +22,107 @@ WINDOWS = {"minimize window": 6, "maximize window": 3, "restore window": 9}
 BLOCK = re.compile(r"uninstall|remove|reset|shutdown|restart|delete|admin|powershell|terminal|"
                    r"command prompt|script|registry|installer|setup|update|skytop|cmd|debug|"
                    r"format disk|disk cleanup|recovery|security|management|prompt|settings|run as")
-ERRORS = {"ENGINE": "No English speech engine. Install English (US) Speech in Windows Language settings.",
+ERRORS = {"STALLED": "No audio buffers. Choose a different microphone.",
+          "ENGINE": "No English speech engine. Install English (US) Speech in Windows Language settings.",
           "MIC": "Mic unavailable. Check Windows default input and desktop microphone permission.",
           "GRAMMAR": "Windows could not load the app names. Restart Skytop.",
           "ENDED": "Windows stopped listening. Check your input device."}
+
+
+def microphones():
+    import ctypes as c
+    from ctypes import wintypes as w
+    class Caps(c.Structure):
+        _fields_ = [("manufacturer", w.WORD), ("product", w.WORD), ("version", w.DWORD),
+                    ("label", c.c_wchar*32), ("formats", w.DWORD), ("channels", w.WORD),
+                    ("reserved", w.WORD)]
+    mm = c.WinDLL("winmm", winmode=0x800)
+    names = {"Windows default": -1}
+    for index in range(mm.waveInGetNumDevs()):
+        caps = Caps()
+        if mm.waveInGetDevCapsW(index, c.byref(caps), c.sizeof(caps)) == 0:
+            names[f"{index+1}. {caps.label}"] = index
+    return names
+
+
+def selected_mic():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Skytop") as key:
+            name, kind = winreg.QueryValueEx(key, "CommandInput")
+            if kind == winreg.REG_SZ:
+                return name
+    except (ImportError, OSError):
+        pass
+    return "Windows default"
+
+
+def choose_mic(name):
+    import winreg
+    if name not in microphones():
+        raise ValueError("Input disconnected")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Skytop") as key:
+        winreg.SetValueEx(key, "CommandInput", 0, winreg.REG_SZ, name)
+
+
+def peak_level(peak):
+    import math
+    return max(0, min(100, round(100+20*math.log10(max(1, peak)/32768)*100/60)))
+
+
+def playback(stopped, notify, meter):
+    from .voice import _audio
+    helper = Path(sys.executable).resolve().parent.parent / "SkytopListener.exe"
+    if not _audio.acquire(timeout=2):
+        return "Mic busy. Try again."
+    try:
+        index = microphones().get(selected_mic())
+        if index is None:
+            return "Input disconnected. Choose another mic."
+        if stopped():
+            return "Stopped."
+        with subprocess.Popen([str(helper), "--playback", str(index)], cwd=helper.parent,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
+            lines = queue.Queue()
+            def read():
+                try:
+                    for raw in child.stdout:
+                        lines.put(raw.decode("utf-8", "replace").strip())
+                finally:
+                    lines.put("EXIT")
+            threading.Thread(target=read, daemon=True).start()
+            try:
+                deadline = time.monotonic()+12
+                peak = 0
+                while not stopped() and time.monotonic()<deadline:
+                    try:
+                        line = lines.get(timeout=.08)
+                    except queue.Empty:
+                        continue
+                    if line == "RECORD":
+                        notify("Speak now • Recording 3 seconds locally")
+                    elif line.startswith("PEAK "):
+                        value = int(line[5:])
+                        peak = max(peak, value)
+                        meter(peak_level(value))
+                    elif line == "PLAY":
+                        notify("Mic off • Playing back your three seconds…")
+                    elif line == "PLAYED":
+                        if peak < 120:
+                            return "Almost silent. Pick another mic or check mute and input volume."
+                        return "Playback finished. If you heard your voice, choose Start listening."
+                    elif line in ERRORS:
+                        return ERRORS[line]
+                    elif line == "EXIT":
+                        return "Audio test failed. Check Windows sound input and output."
+                return "Audio test stopped."
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+    finally:
+        _audio.release()
 
 
 def voice_on_open():
@@ -207,7 +304,10 @@ def session(helper, entries, stopped, notify, meter, continuous=False):
         entries["chrome"] = entries["google chrome"] = ("chrome", None)
     execute = BrowserSession(chrome, stopped)
     commands = vocabulary(entries)
-    with subprocess.Popen([str(helper)], cwd=helper.parent, stdin=subprocess.PIPE,
+    index = microphones().get(selected_mic())
+    if index is None:
+        return "Selected microphone disconnected. Use Mic test to choose another."
+    with subprocess.Popen([str(helper), "--input", str(index)], cwd=helper.parent, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
         try:
@@ -225,14 +325,14 @@ def session(helper, entries, stopped, notify, meter, continuous=False):
             child.stdin.flush()
             deadline = time.monotonic()+15
             ready = None
-            signal = False
+            signal = 0
             warned = False
             last = ""
             previous = 0
             while not stopped() and time.monotonic() < deadline:
                 now = time.monotonic()
-                if ready and not signal and not warned and now-ready > 6:
-                    notify("No mic signal. Check Windows Settings → Sound → Input.")
+                if ready and not warned and now-max(ready, signal) > 8:
+                    notify("No recent signal. Speak now or choose Mic test.")
                     warned = True
                 try:
                     received, line = lines.get(timeout=.08)
@@ -247,12 +347,14 @@ def session(helper, entries, stopped, notify, meter, continuous=False):
                     deadline = float("inf") if continuous else now+120
                     example = "Chrome" if "chrome" in entries else "Downloads"
                     notify(f"Listening ({line[6:]}) • Say “open {example}” or “stop listening”")
-                elif line.startswith("LEVEL "):
-                    value = max(0, min(100, int(line[6:])))
-                    if warned and not signal and value > 2:
-                        notify("Mic signal detected. Say open Chrome.")
-                    signal |= value > 2
-                    meter(value)
+                elif line.startswith("PEAK "):
+                    peak = int(line[5:])
+                    if peak >= 120:
+                        if warned:
+                            notify("Audio detected. Say open Chrome.")
+                        signal = now
+                        warned = False
+                    meter(peak_level(peak))
                 elif ready:
                     if line.startswith("HEARD "):
                         if line == last and now-previous < 1.5:

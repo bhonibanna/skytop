@@ -274,6 +274,7 @@ def main():
             correction.pack_forget()
             watching = None
             levels.pack_forget()
+            mic_row.pack_forget()
             progress.pack_forget()
             live_text.pack_forget()
             meter.configure(text="")
@@ -1220,6 +1221,91 @@ def main():
         display("")
         launch(g, chat, probe=view.probe, label=view.app, tall=True)
 
+    mic_row = tk.Frame(bar, bg=navy)
+    mic_name = tk.Label(mic_row, bg=navy, fg=mint, anchor="w", font=("Segoe UI", 9))
+    mic_name.pack(side="left", fill="x", expand=True, padx=10)
+
+    def mic_test():
+        stop()
+        dialog = tk.Toplevel(root)
+        dialog.title("Skytop  /  Test microphone")
+        dialog.transient(root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        tk.Label(dialog, text="Voice command microphone", font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=16, pady=10)
+        selected = tk.StringVar(value=handsfree.selected_mic())
+        select = ttk.Combobox(dialog, textvariable=selected, state="readonly",
+                              width=46, values=list(handsfree.microphones()))
+        select.pack(padx=16, fill="x")
+        result = tk.StringVar(value="Speak for 3 seconds, then listen to the playback. Audio stays in memory. Commands are paused.")
+        tk.Label(dialog, textvariable=result, wraplength=375, justify="left", anchor="w",
+                 height=3).pack(padx=16, pady=5, fill="x")
+        gauge = ttk.Progressbar(dialog, maximum=100)
+        gauge.pack(fill="x", padx=16)
+        row = tk.Frame(dialog)
+        row.pack(pady=12, padx=12)
+        def close(resume=False):
+            stop()
+            dialog.destroy()
+            if resume:
+                commands()
+        def save():
+            try:
+                handsfree.choose_mic(selected.get())
+                return True
+            except (ValueError, OSError):
+                result.set("Input unavailable. Reopen Mic test and select an available device.")
+                return False
+        def test():
+            if not save():
+                return
+            stop()
+            g = session.generation
+            local = queue.Queue()
+            gauge.configure(value=0)
+            result.set("Opening the selected microphone…")
+            record.configure(state="disabled")
+            resume.configure(state="disabled")
+            select.configure(state="disabled")
+            def worker():
+                try:
+                    message = handsfree.playback(lambda: session.generation != g,
+                        lambda m: local.put(("text", m)), lambda v: local.put(("meter", v)))
+                except Exception:
+                    message = "Mic test unavailable. Check microphone permission and device."
+                local.put(("done", message))
+            def check():
+                if session.generation != g:
+                    result.set("Microphone test stopped.")
+                else:
+                    while not local.empty():
+                        kind, value = local.get()
+                        if kind == "meter":
+                            gauge.configure(value=value)
+                        else:
+                            result.set(value)
+                        if kind == "done":
+                            break
+                    else:
+                        dialog.after(40, check)
+                        return
+                select.configure(state="readonly")
+                record.configure(state="normal")
+                resume.configure(state="normal")
+            threading.Thread(target=worker, daemon=True).start()
+            check()
+        record = ttk.Button(row, text="Record & play 3s", command=test)
+        record.pack(side="left", padx=3)
+        resume = ttk.Button(row, text="Start listening", command=lambda: save() and close(True))
+        resume.pack(side="left", padx=3)
+        ttk.Button(row, text="Close", command=close).pack(side="left", padx=3)
+        ttk.Button(dialog, text="Windows microphone permissions",
+                   command=lambda: os.startfile("ms-settings:privacy-microphone")).pack(pady=(0, 10))
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _: close())
+
+    ttk.Button(mic_row, text="Mic test", command=mic_test).pack(side="right", padx=10)
+
     voice_generation = None
 
     def toggle_autostart():
@@ -1249,7 +1335,7 @@ def main():
         stop()
         g = session.generation
         if (not automatic and not messagebox.askokcancel("Hands-free commands",
-                "Listen on your default microphone for 2 minutes? Nearby speech can open installed "
+                "Listen on your selected microphone for 2 minutes? Nearby speech can open installed "
                 "apps, folders and supported websites, scroll or resize the active window. "
                 "Skytop sends no audio or screenshots to an AI provider. "
                 "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel")) or g != session.generation:
@@ -1257,6 +1343,8 @@ def main():
         voice_generation = g
         compact(True, tall=True)
         activity.set("Voice")
+        mic_name.configure(text=handsfree.selected_mic())
+        mic_row.pack(fill="x")
         status.set("Loading installed app names. Wait for Listening…")
         levels.delete("all")
         levels.pack(fill="x")
@@ -1313,6 +1401,7 @@ def main():
             if g != session.generation:
                 continue
             if kind == "voice_meter":
+                meter.configure(text="Mic " + (f"{(data-100)*.6:.0f} dBFS" if data else "quiet"))
                 voice_level(data)
                 continue
             if kind == "voice_end":
@@ -1678,6 +1767,7 @@ def main():
                    activebackground=navy, activeforeground="white", selectcolor=navy,
                    borderwidth=0).pack(side="left")
     target_box.bind("<<ComboboxSelected>>", lambda _: follow_app.set(False))
+    button(extras, "Mic test", mic_test)
     button(extras, "Screen", toggle_screen)
     button(extras, "Draw", draw_local)
     button(extras, "Run steps", auto_scroll)

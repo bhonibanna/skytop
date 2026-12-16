@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Speech.Recognition;
+using System.Speech.AudioFormat;
 using System.Speech.Synthesis;
 using System.Text;
 using System.Threading;
@@ -19,6 +20,12 @@ class Listener {
         bool stream = args.Length == 1 && args[0] == "--test-stream";
         string stage = "ENGINE";
         try {
+            int input = args.Length == 2 ? int.Parse(args[1]) : -1;
+            if (args.Length == 2 && args[0]=="--playback") {
+                stage="MIC";
+                using (var mic=new MicStream(input,null,Emit)) mic.PlaybackTest();
+                return 0;
+            }
             var info = SpeechRecognitionEngine.InstalledRecognizers()
                 .Where(x => x.Culture.TwoLetterISOLanguageName == "en")
                 .OrderByDescending(x => x.Culture.Name == "en-IN").FirstOrDefault();
@@ -35,7 +42,7 @@ class Listener {
                 var grammar = new Grammar(builder);
                 engine.LoadGrammar(grammar);
                 // Keep the short everyday phrases prominent even in a large catalog.
-                var favorites = vocabulary.Where(x => new [] {"open chrome", "open google chrome",
+                var favorites = vocabulary.Where(x => new [] {"launch chrome", "launch google chrome", "launch youtube", "launch you tube", "open chrome", "open google chrome",
                     "open youtube", "open you tube", "open downloads", "stop listening"}.Contains(x)).ToArray();
                 if (!test && favorites.Length > 0) {
                     var fast = new GrammarBuilder();
@@ -58,10 +65,11 @@ class Listener {
                     Emit(sample == null ? "NO_MATCH" : "TEST " + sample.Text + " " + sample.Confidence);
                     return sample != null && sample.Text == "open notepad" ? 0 : 3;
                 }
+                var format=new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
                 if (stream) {
                     stage = "SYNTH";
                     using (var voice = new SpeechSynthesizer()) {
-                        voice.SetOutputToWaveStream(wave);
+                        voice.SetOutputToAudioStream(wave,format);
                         var prompt = new PromptBuilder();
                         prompt.AppendText("Open Chrome.");
                         prompt.AppendBreak(TimeSpan.FromSeconds(1.3));
@@ -71,20 +79,11 @@ class Listener {
                         voice.SetOutputToNull();
                     }
                     wave.Position = 0;
-                    engine.SetInputToWaveStream(wave);
-                } else {
-                    stage = "MIC";
-                    engine.SetInputToDefaultAudioDevice();
                 }
+                stage="MIC";
+                var source=new MicStream(input,stream ? wave : null,Emit);
+                engine.SetInputToAudioStream(source,format);
                 var done = new ManualResetEvent(false);
-                int last = 0;
-                engine.AudioLevelUpdated += (sender,e) => {
-                    int now = Environment.TickCount;
-                    if (unchecked(now-last) >= 100 || now < last) {
-                        last = now;
-                        Emit("LEVEL " + e.AudioLevel);
-                    }
-                };
                 engine.SpeechRecognitionRejected += (sender,e) => {
                     Emit(e.Result == null || String.IsNullOrWhiteSpace(e.Result.Text) ? "MISS" :
                         "UNSURE " + e.Result.Text.ToLowerInvariant());

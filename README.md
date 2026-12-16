@@ -239,3 +239,9 @@ The private listener uses System.Speech and a local vocabulary from Windows Apps
 In the interactive installer select **Allow microphone and start listening whenever Skytop opens**, then leave **Open Skytop** selected. Nearby voices can launch apps and websites. The microphone stays active until you stop or exit. There is no Windows boot startup. Disable under Options after stopping. On Windows, desktop microphone access must also be enabled under Privacy & security → Microphone. The installer does not change OS privacy settings.
 
 Say **Open Chrome**, wait for the listening indicator again and say **Open YouTube**. A standard Chrome installation is resolved directly and the next supported website opens in that browser. Otherwise Windows handles websites in the default browser. Say **stop listening** or press Ctrl+Alt+Esc. With startup enabled, Ctrl+Alt+Space resumes from idle when available. Speech uses the Windows English recognizer. The synthetic two-command test cannot simulate a laptop microphone or accent.
+
+### Command microphone (0.1.8)
+
+Use **Mic test** from the listening bar or dock, select the input, then **Record & play 3s**. Recognition stops during this test. The helper captures 16 kHz mono audio in memory and plays it on the default output. Try another input if playback is silent. **Start listening** saves the selected name and index for hands-free commands. Re-select after device changes. AI Talk and Gemini Live have separate audio paths.
+
+The meter shows peak sample level from the same buffer stream fed into command recognition. A signal can include background noise. Uncertain guesses do not execute. The Windows build feeds synthetic PCM through this stream to test level reporting and recognition. Physical recording and playback still need laptop testing.
