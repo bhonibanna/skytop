@@ -704,7 +704,7 @@ def main():
             if g != session.generation:
                 continue
             if kind == "talk_start":
-                progress.pack(before=live_text, fill="x")
+                progress.pack(fill="x")
                 track_talk(g, data)
                 continue
             if kind == "correct":
