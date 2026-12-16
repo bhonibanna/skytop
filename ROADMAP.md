@@ -45,7 +45,7 @@ The branch name identifies the development line. The end goal is a maintained pr
 | Perception and control | Pillow and opt-in WGC, UIA focus ancestry, caret and last-input checks | Validate UIA password exclusions on real apps, mixed DPI, reliable target selection and action verification across approved apps |
 | Agent | Two wire formats, synthetic probe, concurrent review-model veto and local verification, optional single replan, guided continuations and worker termination tests | Live provider testing, benchmark reviewer, verified recovery and semantic result checks |
 | Voice | Window-bound Talk with typed interruption, sentence streaming, partial transcription and voice interruption | Real microphone tests, VAD and echo handling, microphone privacy and measured stop latency |
-| UX | DPI-scaled dock, incremental streaming, keyboard summon, preview and click crop | Accessible onboarding, validate trusted activity indicator and click-through annotation overlay |
+| UX | DPI-scaled dock, incremental streaming, keyboard summon, local preview cropping and native guidance rings | Accessible onboarding, validate trusted activity indicator and Show only marker on mixed-DPI hardware |
 | Performance | Rust RGB comparison, synthetic transport, handoff timing, Watch caching and hosted Windows pixel fixtures | Measure p50/p95 first text, voice response, takeover, CPU, memory and target accuracy on named Windows hardware |
 | Release | Manual matrix in docs/windows-test.md | Independent security review, signed installer, update and rollback tests, Windows 10/11 sign-off and maintainer approval |
 

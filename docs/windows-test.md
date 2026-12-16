@@ -63,3 +63,9 @@ The automated test in tests/test_talk_stream.py interrupts a local HTTP stream a
 - [ ] Run the Rust edge tests via native/build.cmd and compare single-pixel changes against the fallback in the installed preview.
 - [ ] Choose Paint and Calculator separately in Talk and Watch. Confirm scope, lack of editor permissions, failure on window replacement and absence of unrelated desktop pixels.
 - [ ] Use Ctrl+Alt+Space while speech is queued. Confirm recognition closes before the correction field opens, Enter alone sends nothing, only the original window resumes, and Stop clears unsent text. Repeat near the deadline.
+
+### Pointing and one-shot inspection
+
+- [ ] Request a Notepad click with disposable content, choose Show only and refocus without moving the caret. Confirm no click, unchanged pointer and foreground, hollow marker for at most three seconds and disabled approval. Check Stop, changed document, obstruction, negative monitor coordinates and mixed DPI.
+- [ ] For each Inspect once target verify a different app cannot satisfy selection. Check that browser tabs and paths outside a manual crop are absent from a local test endpoint. Verify Reset, Discard, expiry, focus loss during capture and Stop before sending. Cross-process accessibility trees may be refused.
+- [ ] Confirm the preview-only apps do not appear in Talk or Watch. No test with private accounts or documents.
