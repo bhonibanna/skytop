@@ -79,7 +79,14 @@ jobs:
           $wizard = Start-Process -FilePath .\Skytop-Setup.exe -PassThru
           try {
             if (!$wizard.WaitForInputIdle(10000)) { throw "Setup window unavailable" }
-            $wizard.Refresh()
+            # WinForms may go input-idle while its first visible form is still loading.
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            do {
+              Start-Sleep -Milliseconds 150
+              $wizard.Refresh()
+              if ($wizard.HasExited) { throw "Wizard exited early: $($wizard.ExitCode)" }
+              if ($wizard.MainWindowHandle -and $wizard.MainWindowTitle -like 'Skytop*Windows setup') { break }
+            } while ([DateTime]::UtcNow -lt $deadline)
             if (!$wizard.MainWindowHandle -or $wizard.MainWindowTitle -notlike 'Skytop*Windows setup') {
               throw "Windows setup title unavailable"
             }
