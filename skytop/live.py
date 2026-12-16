@@ -109,9 +109,11 @@ def session(pipe):
             playback.clear()
             purge.set()
 
+    captions = queue.Queue(64)
+
     def receive():
         while True:
-            accept(socket.receive(), push, interrupt, lambda text: pipe.send(("caption", text)))
+            accept(socket.receive(), push, interrupt, captions.put_nowait)
 
     def send():
         while True:
@@ -154,6 +156,9 @@ def session(pipe):
     check()
     source = duplex.Wave(True)
     echo = duplex.Echo()
+    import audioop
+    next_meter = 0
+    levels = [0, 0]
     while not failed.is_set():
         check()
         if purge.is_set():
@@ -162,12 +167,21 @@ def session(pipe):
             echo = duplex.Echo()
         for block in output.drain():
             echo.played(block)
+            levels[1] = max(levels[1], audioop.rms(block, 2))
         with lock:
             while playback and len(output.pending) < 3 and not purge.is_set():
                 output.queue(bytes(playback[:960]))
                 del playback[:960]
         for block in source.drain():
-            mic.put_nowait(echo.clean(block))
+            clean = echo.clean(block)
+            levels[0] = max(levels[0], audioop.rms(clean, 2))
+            mic.put_nowait(clean)
+        if time.monotonic() >= next_meter:
+            pipe.send(("levels", tuple(levels)))
+            levels = [0, 0]
+            next_meter = time.monotonic() + .08
+            while not captions.empty():
+                pipe.send(("caption", captions.get_nowait()))
         time.sleep(.005)
 
 
@@ -182,7 +196,7 @@ def connect(view, target, name, stopped, notify, transport=Transport, clock=time
                 raise InterruptedError()
             if child.pipe.poll(.025):
                 event, data = child.pipe.recv()
-                if event not in ("ready", "caption"):
+                if event not in ("ready", "caption", "levels"):
                     raise RuntimeError("Unknown Live event")
                 if not stopped():
                     notify(event, data)

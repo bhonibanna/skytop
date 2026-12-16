@@ -97,6 +97,23 @@ def main():
     progress = ttk.Progressbar(bar, style="Live.Horizontal.TProgressbar", maximum=60)
     live_text = tk.Text(root, bg="#1B3148", fg="white", height=3, font=("Segoe UI", 11),
                         padx=16, pady=8, relief="flat", wrap="word", state="disabled")
+    levels = tk.Canvas(bar, height=int(24*scale), bg=navy, highlightthickness=0)
+
+    def draw_levels(values):
+        levels.delete("all")
+        width = levels.winfo_width()
+        if width < 120:
+            return
+        for index, (title, color) in enumerate((("MIC", mint), ("OUT", "#87BCFF"))):
+            left = width*index/2 + 16
+            levels.create_text(left, 11*scale, text=title, fill=color, anchor="w",
+                               font=("Segoe UI", 8, "bold"))
+            step = max(1, (width/2-70*scale)/22)
+            count = round(22 * min(1, (values[index]/12000)**.5))
+            for i in range(22):
+                x = left + 36*scale + i*step
+                levels.create_rectangle(x, 6*scale, x+step*.72, 15*scale,
+                                        fill=color if i < count else "#32475E", outline="")
     panel = tk.Frame(root)
     panel.pack(fill="both", expand=True, padx=16)
     base = tk.StringVar(value="http://127.0.0.1:11434/v1")
@@ -209,6 +226,7 @@ def main():
             correction.delete(0, "end")
             correction.pack_forget()
             watching = None
+            levels.pack_forget()
             progress.pack_forget()
             live_text.pack_forget()
             meter.configure(text="")
@@ -771,6 +789,9 @@ def main():
             transcript = ""
             def notify(kind, text):
                 nonlocal transcript
+                if kind == "levels":
+                    events.put(("levels", g, text))
+                    return
                 if kind == "caption":
                     transcript = (transcript + text)[-3000:]
                 events.put(("live_caption", g, transcript or "Connected. Speak now."))
@@ -888,7 +909,11 @@ def main():
             kind, g, data = events.get_nowait()
             if g != session.generation:
                 continue
+            if kind == "levels":
+                draw_levels(data)
+                continue
             if kind == "live_start":
+                levels.pack(fill="x")
                 activity.set("Mic + video")
                 status.set(f"Google Live  •  {data}  •  Read only")
                 render(live_text, "Connecting securely…")

@@ -4,6 +4,11 @@ from ctypes import wintypes as w
 import json
 
 
+_HOST = "generativelanguage.googleapis.com"
+_PORT = 443
+_FLAGS = 0x00800000
+
+
 class Socket:
     def __init__(self, key):
         if not key or not key.isascii() or not key.replace("-", "").replace("_", "").isalnum():
@@ -20,10 +25,10 @@ class Socket:
             return value
         session = need(bind("Open", H, S, D, S, S, D)("Skytop", 1, None, None, 0))
         connection = need(bind("Connect", H, H, S, w.WORD, D)(
-            session, "generativelanguage.googleapis.com", 443, 0))
+            session, _HOST, _PORT, 0))
         path = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         request = need(bind("OpenRequest", H, H, S, S, S, S, P, D)(
-            connection, "GET", path, None, None, None, 0x00800000))
+            connection, "GET", path, None, None, None, _FLAGS))
         option = bind("SetOption", w.BOOL, H, D, P, D)
         need(option(request, 88, c.byref(D(0)), 4))  # redirect policy NEVER
         need(option(request, 114, None, 0))  # upgrade
