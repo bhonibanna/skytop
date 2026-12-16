@@ -321,10 +321,11 @@ overlay = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
 root.update_idletasks()
 canvas = overlay.winfo_children()[0]
 for shift in (0, 1):
-    canvas.event_generate("<ButtonPress-1>", x=30, y=60, state=shift)
-    canvas.event_generate("<B1-Motion>", x=110, y=120, state=256|shift)
+    canvas.event_generate("<Shift-ButtonPress-1>" if shift else "<ButtonPress-1>", x=30, y=60)
+    canvas.event_generate("<Shift-B1-Motion>" if shift else "<B1-Motion>", x=110, y=120)
     canvas.event_generate("<ButtonRelease-1>", x=110, y=120)
-assert [canvas.type(i) for i in canvas.find_withtag("ink")] == ["rectangle", "line"]
+shapes = [canvas.type(i) for i in canvas.find_withtag("ink")]
+assert shapes == ["rectangle", "line"], (shapes, canvas.winfo_ismapped(), canvas.winfo_geometry(), canvas.find_all())
 canvas.event_generate("<Button-3>", x=60, y=60)
 assert not canvas.find_withtag("ink")
 root.tk.call(overlay.protocol("WM_DELETE_WINDOW"))

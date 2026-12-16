@@ -70,10 +70,10 @@ def ink(root, target, stopped, finish):
         pad.create_text(12, 12, text="Drag to highlight   •   Shift + drag to draw   •   Right click clears   •   Esc closes",
                         fill="white", font=("Segoe UI", 13, "bold"), anchor="nw")
         state = []
-        def start(event):
+        def start(event, pen=False):
             if len(pad.find_all()) >= 1500:
                 pad.delete("ink")
-            state[:] = [event.x, event.y, bool(event.state & 1), None]
+            state[:] = [event.x, event.y, pen, None]
         def move(event):
             if not state or stopped() or len(pad.find_all()) >= 1500:
                 return
@@ -102,6 +102,7 @@ def ink(root, target, stopped, finish):
                 pass
             close()
         pad.bind("<Button-1>", start)
+        pad.bind("<Shift-Button-1>", lambda e: start(e, True))
         pad.bind("<B1-Motion>", move)
         pad.bind("<Button-3>", lambda _: pad.delete("ink"))
         overlay.bind("<Escape>", close)
