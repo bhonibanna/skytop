@@ -346,6 +346,70 @@ def main():
         launch(g, press, calculator.target_window, proposal.target)
         status.set("Refocus Calculator and pause briefly. Pause input.")
 
+    def workflow_button():
+        from . import workflow
+        stop()
+        g = session.generation
+        try:
+            steps = workflow.parse(instruction.get())
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        order = " → ".join(app for app, _ in steps)
+        if not messagebox.askokcancel("Select windows",
+                f"Focus each scrolling area in order and pause briefly.\n{order}\n"
+                "Local accessibility checks only. You will review the sequence before scrolling.",
+                default="cancel") or g != session.generation:
+            return
+
+        def collect(target):
+            bound = []
+            for i, (app, direction) in enumerate(steps):
+                if i:
+                    events.put(("tick", g, f"Focus {app} and pause briefly."))
+                    target = desktop.await_focus(lambda: workflow.probe(app), lambda: session.generation != g)
+                bound.append(workflow.bind(app, direction, target))
+            events.put(("workflow", g, (tuple(bound), time.monotonic()+30)))
+
+        first = steps[0][0]
+        launch(g, collect, lambda: workflow.probe(first), label=first)
+
+    def approve_workflow(g, data):
+        from . import workflow
+        steps, deadline = data
+        details = "\n".join(f"{i}. {s.app} (window {s.target.hwnd}) • one page {s.direction}"
+                            for i, s in enumerate(steps, 1))
+        allowed = messagebox.askyesno("Review local workflow",
+                f"Switch to these windows and scroll in order?\n{details}\n"
+                "Pause input. Moving the mouse or typing stops later steps. "
+                "Completed steps cannot be undone automatically.", default="no")
+        if g != session.generation:
+            return
+        if not allowed or time.monotonic() >= deadline:
+            stop()
+            return
+        compact(True)
+        activity.set("Scroll")
+        status.set("Running approved sequence…")
+
+        def run():
+            import pythoncom
+            from .accessibility import clear_client
+            pythoncom.CoInitialize()
+            completed = []
+            try:
+                def update(i, step):
+                    completed.append(step.app)
+                    events.put(("tick", g, f"{i}/{len(steps)} verified • {step.app}"))
+                workflow.execute(steps, lambda: session.generation != g or time.monotonic() >= deadline, update)
+                events.put(("done", g, f"Verified scrolling in {len(steps)} window(s)."))
+            except Exception:
+                events.put(("done", g, f"Stopped after {len(completed)} verified step(s). Check windows manually."))
+            finally:
+                clear_client()
+                pythoncom.CoUninitialize()
+        threading.Thread(target=run, daemon=True).start()
+
     def inspect_once():
         stop()
         g = session.generation
@@ -940,6 +1004,9 @@ def main():
                 stop()
                 continue
             compact(False)
+            if kind == "workflow":
+                approve_workflow(g, data)
+                continue
             if kind == "acted":
                 changed, continuation = data
                 if continuation:
@@ -984,6 +1051,7 @@ def main():
     ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
     ttk.Button(inspect_picker, text="Gemini Live", command=start_live,
                style="Primary.TButton").pack(side="left", padx=8)
+    ttk.Button(inspect_picker, text="Scroll workflow", command=workflow_button).pack(side="left")
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(row, text="Native Ollama", variable=native,
