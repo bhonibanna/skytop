@@ -28,6 +28,14 @@ def window():
                         if "text" in item.keys() and "command" in item.keys()}
             assert controls["Review edit"].instate(["disabled"])
             assert controls["Test model"].winfo_ismapped()
+            tabs = next(w for w in walk(root) if w.winfo_class() == "TNotebook")
+            for i, button in enumerate(("Inspect", "Gemini Live", "Workflow")):
+                tabs.select(i)
+                root.update_idletasks()
+                assert controls[button].winfo_ismapped()
+                assert controls["STOP  Ctrl+Alt+Esc"].winfo_ismapped()
+            tabs.select(0)
+            root.update_idletasks()
             assert controls["Inspect"].winfo_ismapped()
             assert controls["Calculator"].winfo_ismapped()
             assert controls["Review edit"].winfo_ismapped()

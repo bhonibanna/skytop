@@ -177,3 +177,7 @@ After native/build.cmd run tools/build-installer.ps1 -TestCertificate in Windows
 **Workflow** also accepts mixed steps, for example **Edge fill title: First draft, File Explorer down, Notepad insert: Meeting notes**. Each app can appear once. Focus the requested surface for each step and review the ordered operations before execution. Browser steps support only focused empty UI Automation edit controls inside a document, with exact labels Title, Notes, Description, Comment, Search or Subject. The field must support ValuePattern. No submit or Enter is sent, but websites can transmit text immediately. Do not use secrets, accounts or sensitive forms. Cross-process browser controls may be refused. The browser title and node identities are compared locally and are not proof of page origin.
 
 Notepad insertion checks the approved pixels and caret, then verifies caret movement character by character. Use simple ASCII test text of up to 120 characters per edit. No saved file, undo or rollback is implied. Stop cancels remaining steps. An already delivered change may remain.
+
+### Workspace
+
+Alt+1 opens Screen, Alt+2 opens Voice & Live and Alt+3 opens Local actions. Screen selects the target for Talk, Watch and Gemini Live. The Live panel repeats its name. Test model, Stop and approval controls remain independent of the selected tab. Windows 11 can use native rounded corners and title-bar colors. The application still uses Tk widgets.

@@ -35,7 +35,9 @@ def emergency(session, events, ready):
 def main():
     desktop.setup()
     root = tk.Tk()
-    root.title("Skytop • Windows preview")
+    root.title("Skytop   /   Workspace")
+    from .shell import decorate
+    root.after_idle(lambda: decorate(root))
     navy, mint, sheet, ink = "#122236", "#66E7C3", "#F1F5F8", "#172C41"
     root.configure(bg=sheet)
     root.option_add("*Font", "{Segoe UI} 10")
@@ -43,8 +45,8 @@ def main():
     root.option_add("*Frame.Background", sheet)
     root.option_add("*Label.Foreground", ink)
     scale = max(1, root.winfo_fpixels("1i") / 96)
-    width = min(int(670*scale), root.winfo_screenwidth()-40)
-    height = min(int(700*scale), root.winfo_screenheight()-80)
+    width = min(int(750*scale), root.winfo_screenwidth()-40)
+    height = min(int(745*scale), root.winfo_screenheight()-80)
     expanded = f"{width}x{height}"
     root.geometry(expanded)
     root.minsize(min(width, int(470*scale)), int(110*scale))
@@ -60,6 +62,11 @@ def main():
 
     style = ttk.Style(root)
     style.theme_use("clam")
+    style.configure("TNotebook", background=sheet, borderwidth=0)
+    style.configure("TNotebook.Tab", background="#DDE6EF", foreground="#38526C",
+                    font=("Segoe UI", 10, "bold"), padding=(13, 7))
+    style.map("TNotebook.Tab", background=[("selected", "#006E61")],
+              foreground=[("selected", "white")])
     style.configure("TButton", font=("Segoe UI", 10), padding=(8, 6),
                     background="#FFFFFF", foreground=ink, bordercolor="#D5DFE8",
                     lightcolor="#FFFFFF", darkcolor="#FFFFFF")
@@ -135,14 +142,19 @@ def main():
         ttk.Entry(settings, textvariable=var).grid(row=2, column=col, sticky="ew", padx=pad)
     live_app = tk.StringVar(value="Notepad")
     live_label = "Notepad"
-    picker = tk.Frame(settings)
-    picker.grid(row=3, column=1, sticky="e")
+    tabs = ttk.Notebook(panel)
+    tabs.pack(fill="x", pady=(12, 0))
+    surfaces, speech, tasks = [tk.Frame(tabs, padx=8, pady=8) for _ in range(3)]
+    for page, title in ((surfaces, "Screen"), (speech, "Voice & Live"), (tasks, "Local actions")):
+        tabs.add(page, text=title)
+    picker = tk.Frame(surfaces)
+    picker.pack(side="left")
     tk.Label(picker, text="Talk / Watch").pack(side="left")
     ttk.Combobox(picker, width=12, state="readonly", textvariable=live_app,
                  values=("Notepad", "Paint", "Calculator")).pack(side="left")
     inspect_app = tk.StringVar(value="Paint")
-    inspect_picker = tk.Frame(settings)
-    inspect_picker.grid(row=4, column=0, columnspan=2, sticky="w")
+    inspect_picker = tk.Frame(surfaces)
+    inspect_picker.pack(side="left", padx=14)
     tk.Label(inspect_picker, text="Inspect once").pack(side="left")
     ttk.Combobox(inspect_picker, width=16, state="readonly", textvariable=inspect_app,
                  values=(*inspect_window.APPS.values(), *inspect_window.PREVIEW_CLASSES.values())).pack(side="left")
@@ -155,8 +167,15 @@ def main():
     entry.pack(fill="x")
     controls = tk.Frame(panel)
     controls.pack(fill="x", pady=(8, 5))
-    audio = tk.Frame(panel)
+    audio = tk.Frame(speech)
     audio.pack(fill="x")
+    streaming_row = tk.Frame(speech)
+    streaming_row.pack(fill="x", pady=(6, 0))
+    action_row = tk.Frame(tasks)
+    action_row.pack(fill="x")
+    tk.Label(tasks, text="Try  Edge down, Notepad insert: Review notes   •   Review each window before running.",
+             wraplength=560, justify="left", fg="#435E76").pack(anchor="w", pady=(5, 0))
+    tk.Label(surfaces, text="Ask edits Notepad only", fg="#435E76").pack(side="right")
     preview_row = tk.Frame(panel)
     preview_row.pack()
     preview = tk.Label(preview_row, borderwidth=0)
@@ -783,8 +802,8 @@ def main():
         locate.pack(side="left", padx=6)
 
     fast_live = tk.BooleanVar()
-    ttk.Checkbutton(settings, text="Live motion • 4 samples/s in one grid", variable=fast_live).grid(
-        row=5, column=0, columnspan=2, sticky="w")
+    ttk.Checkbutton(streaming_row, text="4 samples/s", variable=fast_live).pack(side="left")
+    tk.Label(streaming_row, textvariable=live_app, fg="#006E61").pack(side="left", padx=6)
 
     def start_live():
         from . import live
@@ -1100,10 +1119,10 @@ def main():
     ttk.Button(controls, text="Watch", command=lambda: ask(True)).pack(side="left", padx=5)
     ttk.Button(controls, text="Inspect", command=inspect_once).pack(side="left")
     ttk.Button(controls, text="Calculator", command=calculator_button).pack(side="left", padx=5)
-    ttk.Button(inspect_picker, text="Gemini Live", command=start_live,
+    ttk.Button(streaming_row, text="Gemini Live", command=start_live,
                style="Primary.TButton").pack(side="left", padx=8)
-    ttk.Button(inspect_picker, text="Workflow", command=workflow_button).pack(side="left")
-    ttk.Button(inspect_picker, text="Open URL", command=navigate).pack(side="left", padx=5)
+    ttk.Button(action_row, text="Workflow", command=workflow_button).pack(side="left")
+    ttk.Button(action_row, text="Open URL", command=navigate).pack(side="left", padx=5)
     def protocol_changed():
         base.set("http://127.0.0.1:11434" + ("" if native.get() else "/v1"))
     ttk.Checkbutton(row, text="Native Ollama", variable=native,
@@ -1116,9 +1135,11 @@ def main():
     ttk.Button(audio, text="Read answer", command=lambda: sound(False)).pack(side="left")
     ttk.Button(audio, text="Read + listen", command=lambda: sound(False, True)).pack(side="left")
     ttk.Checkbutton(audio, text="Speak Watch", variable=narrate).pack(side="left", padx=6)
-    next_button = ttk.Button(audio, text="Verify & continue", state="disabled",
+    next_button = ttk.Button(controls, text="Verify & continue", state="disabled",
                              command=lambda: ask(previous=continuation))
     next_button.pack(side="right")
+    for index in range(3):
+        root.bind(f"<Alt-Key-{index+1}>", lambda _, i=index: tabs.select(i) if panel.winfo_manager() else None)
     root.bind("<Escape>", lambda _: stop())
     entry.bind("<Control-Return>", lambda _: ask() if panel.winfo_manager() else None)
     entry.focus_set()
