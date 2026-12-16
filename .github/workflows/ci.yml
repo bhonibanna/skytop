@@ -1,7 +1,7 @@
 name: Prototype checks
 on:
   push:
-    branches: ['dev/**']
+    branches: ['dev/**', 'main']
   pull_request:
 permissions:
   contents: read
@@ -123,3 +123,37 @@ jobs:
           path: |
             Skytop-Setup.exe
             SHA256SUMS.txt
+  release-windows-010:
+    needs: unit
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'bhonibanna/skytop' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == 'a844652b5e3ced512bec22f0df7a22ccaf3eea21' &&
+      startsWith(github.event.head_commit.message, 'Merge Skytop Windows v0.1.0')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Skytop-Windows-x64
+      - name: Verify and publish the Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -i 's/\r$//' SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          **Experimental Windows build for laptop testing. Unsigned.** Physical Windows 10/11 testing, independent security review, live microphone and provider validation, and trusted publisher signing are pending. Use disposable documents and a standard Windows account.
+
+          ### Install
+          1. Use Windows x64 with Python 3.12 x64 including Tk available as python on PATH. Setup needs internet access and local PowerShell script execution permitted.
+          2. Download Skytop-Setup.exe and SHA256SUMS.txt. Compare the installer hash with Get-FileHash. Keep Windows security protections enabled.
+          3. Run setup in a new folder, then open Skytop.cmd there. To remove it, close the application and delete just that installation folder.
+
+          ### First test
+          Try the local Calculator control before configuring a model. Ctrl+Alt+Esc stops the current task. Ask and Watch require a compatible vision model. Gemini Live is optional and sends audio and window samples to Google after consent. Provider fees may apply.
+          NOTES
+          gh release create v0.1.0 Skytop-Setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Skytop v0.1.0 for Windows x64" --notes-file notes.md
