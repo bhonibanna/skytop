@@ -31,11 +31,17 @@ class Listener {
                             voice.SetOutputToAudioStream(wave,fmt);
                             var p = new PromptBuilder();
                             p.AppendBreak(TimeSpan.FromMilliseconds(300));
+                            if (input == -2) {
+                                p.AppendText("Search YouTube for Java tutorials.");
+                                p.AppendBreak(TimeSpan.FromSeconds(2.5));
+                                p.AppendText("Confirm search.");
+                            } else {
                             p.AppendText("Open Chrome.");
                             p.AppendBreak(TimeSpan.FromSeconds(1.3));
                             p.AppendText("Open YouTube.");
                             p.AppendBreak(TimeSpan.FromSeconds(1));
                             p.AppendText("Open YouTube in Chrome.");
+                            }
                             p.AppendBreak(TimeSpan.FromSeconds(1));
                             voice.Speak(p);
                             voice.SetOutputToNull();
@@ -48,6 +54,7 @@ class Listener {
                         while (source.Read(block,0,block.Length)==block.Length) {
                             output.Write(block,0,block.Length);
                             output.Flush();
+                            if (testAudio && input == -2) Thread.Sleep(20);
                         }
                     }
                 }

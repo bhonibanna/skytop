@@ -77,6 +77,11 @@ quiet_actions=[]
 result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("QUIET_PIPE",msg),lambda value:None,False,quiet_actions.append,fixture=True)
 print("WHISPER_QUIET",result,[x[0] for x in quiet_actions])
 assert result=="Fixture complete" and quiet_actions==executed
+command_voice.capture = original_capture
+search_actions=[]
+result=command_voice.run(helper,-2,commands,lambda:False,lambda msg:print("WHISPER_SEARCH",msg),lambda value:None,False,search_actions.append,fixture=True)
+print("WHISPER_SEARCH",result,search_actions)
+assert result=="Fixture complete" and search_actions==[("search",("youtube","java tutorials"))]
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)
 child.start()

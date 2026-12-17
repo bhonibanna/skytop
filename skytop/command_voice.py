@@ -312,7 +312,7 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                 if not pending and waiting:
                     retried = False
                     pending, clip = waiting.popleft()
-                    if fixture:
+                    if fixture and index != -2:
                         # Synthetic input arrives all at once, without real-time speech gaps.
                         pending = time.monotonic() - .36
                     asr.stdin.write(struct.pack("<I",len(clip)//2)+clip)
