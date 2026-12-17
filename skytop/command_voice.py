@@ -13,7 +13,7 @@ from . import handsfree as hf
 class Segmenter:
     """20 ms frames with pre-roll, adaptive noise floor and a short trailing pause."""
     def __init__(self):
-        self.pre = deque(maxlen=17)
+        self.pre = deque(maxlen=12)
         self.noise = 10.
         self.background = deque(maxlen=100)
         self.recent = deque(maxlen=5)
@@ -204,6 +204,8 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     if not phrase and not retried and retry_allowed(transcript, delay):
                         retried = True
                         first = transcript
+                        if fixture:
+                            print("WHISPER_RETRY", transcript[:100])
                         notify("Checking speech…")
                         asr.stdin.write(struct.pack("<I", (len(clip)//2) | 0x80000000)+clip)
                         asr.stdin.flush()
