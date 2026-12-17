@@ -29,7 +29,8 @@ def normalize(text):
              "time kya hai":"what time is it", "kitne baje hain":"what time is it",
              "आज कौन सा दिन है":"what day is it", "मेरा नाम क्या है":"what is my name",
              "mera naam kya hai":"what is my name", "सुनना बंद करो":"stop listening",
-             "वॉइस बंद करो":"stop listening", "रद्द करो":"cancel"}
+             "वॉइस बंद करो":"stop listening", "रद्द करो":"cancel","स्टडी मोड शुरू करो":"start study mode",
+             "कन्फर्म रूटीन":"confirm routine","कंफर्म रूटीन":"confirm routine"}
     if words in fixed:
         return fixed[words]
     m = re.fullmatch(r"(?:(क्रोम|chrome) (?:में|mein|me) )?(.+?) (?:खोलो|खोल दो|ओपन करो|kholo|khol do|open karo)", words)
@@ -41,6 +42,14 @@ def normalize(text):
 
 
 def intent(words):
+    if words == "forget study mode":
+        return Request("forget_study","")
+    if words.startswith(("save study mode ","save study mode,")):
+        plan = words[16:].lstrip(", ")
+        if not plan.startswith("open "):
+            plan = "open "+plan
+        if routine(plan):
+            return Request("save_study",plan)
     if words in ("what's my name","what is my name"):
         return Request("recall","")
     if words in ("forget my name","मेरा नाम भूल जाओ"):
@@ -111,3 +120,32 @@ def answer(config, question, stopped):
     if not isinstance(text,str) or not text.strip():
         raise ValueError()
     return " ".join(text.split())[:500]
+
+
+STUDY = "Skytop.Local.StudyApps.v1"
+
+
+def study(kind, value="", vault=None):
+    """Persist labels only. Resolve again against the current catalog on every use."""
+    if vault is None:
+        import win32cred as vault
+    t = vault.CRED_TYPE_GENERIC
+    if kind == "save_study":
+        if not routine(value):
+            raise ValueError()
+        vault.CredWrite({"Type":t,"TargetName":STUDY,"UserName":"Skytop",
+                         "CredentialBlob":value.encode("utf-16-le"),
+                         "Persist":vault.CRED_PERSIST_LOCAL_MACHINE},0)
+        return "Study mode saved. Say start study mode when you're ready."
+    try:
+        if kind == "forget_study":
+            vault.CredDelete(STUDY,t,0)
+            return "Study mode deleted."
+        if kind != "start":
+            raise ValueError()
+        raw = vault.CredRead(STUDY,t,0)["CredentialBlob"]
+        return routine(raw if isinstance(raw,str) else raw.decode("utf-16-le"))
+    except Exception as exc:
+        if getattr(exc,"winerror",None) == 1168:
+            return None if kind=="start" else "No study mode saved."
+        raise

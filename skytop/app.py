@@ -685,6 +685,11 @@ def main():
                 return
             if not messagebox.askyesno("Spoken answer", f"Send only this question to {selected} at {endpoint} and read the answer aloud? Charges may apply.\n\n{value}", default="no"):
                 return
+        if kind in ("save_study","forget_study"):
+            prompt = ("Save these app labels in Windows Credential Manager on this PC?\n"+value
+                      if kind == "save_study" else "Delete the saved study routine?")
+            if not messagebox.askyesno("Study mode", prompt, default="no"):
+                return
         if kind in ("save","forget","recall"):
             prompt = {"save":f"Save {value!r} as your preferred name in Windows Credential Manager until you delete it?",
                       "forget":"Delete your saved preferred name on this PC?",
@@ -702,6 +707,8 @@ def main():
                     return
                 if kind == "ask":
                     result = assistant.answer(config,value,cancelled)
+                elif kind in ("save_study","forget_study"):
+                    result = assistant.study(kind,value)
                 elif kind == "say":
                     result = value
                 else:
@@ -728,6 +735,7 @@ def main():
         menu.add_command(label="Disable hands-free startup" if automatic else "Enable hands-free startup…",
                          command=toggle_autostart)
         menu.add_command(label="Use English voice" if handsfree.hindi_enabled() else "Use Hindi / Hinglish voice (beta)", command=language)
+        menu.add_command(label="Forget study mode…", command=lambda: voice_request(assistant.Request("forget_study","")))
         menu.add_command(label="Forget saved name…", command=lambda: voice_request(assistant.Request("forget","")))
         menu.add_command(label="Windows microphone permissions", command=lambda: os.startfile("ms-settings:privacy-microphone"))
         menu.add_command(label="Windows sound input", command=lambda: os.startfile("ms-settings:sound"))

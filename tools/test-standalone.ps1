@@ -64,6 +64,20 @@ with subprocess.Popen([str(command_voice.decoder(root.parent)), "--hi"],cwd=root
     hi.stdin.close()
     assert hi.wait(timeout=10)==0
 print("WHISPER_HINDI_READY")
+# Use separate ephemeral keys, never the interactive profile.
+from skytop import assistant
+import uuid
+assistant.PROFILE = "Skytop.Test." + uuid.uuid4().hex
+assistant.STUDY = "Skytop.Test." + uuid.uuid4().hex
+try:
+    assistant.memory("save","Test User")
+    assert "Test User" in assistant.memory("recall")
+    assistant.study("save_study","open chrome and notepad")
+    assert assistant.study("start")==("open chrome","open notepad")
+    print("PROFILE_CHECK_OK")
+finally:
+    assistant.memory("forget")
+    assistant.study("forget_study")
 executed=[]
 commands["open google chrome"]=commands["open chrome"]
 result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("WHISPER_PIPE",msg),lambda value:None,False,executed.append,fixture=True)

@@ -184,7 +184,15 @@ class Dialogue:
             if preview and preview[0] == "routine" and started > preview[2]:
                 return "", ("routine", preview[1])
             return "No fresh routine to confirm.", None
-        steps = assistant.routine(words)
+        if words == "start study mode":
+            try:
+                steps = assistant.study("start")
+            except Exception:
+                return "Study mode unavailable.", None
+            if not steps:
+                return "No study mode saved.", None
+        else:
+            steps = assistant.routine(words)
         if steps:
             self.preview = ("routine", steps, now)
             return "Routine • " + " → ".join(steps) + ". Say confirm routine or cancel.", None

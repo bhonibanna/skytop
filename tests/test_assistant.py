@@ -67,3 +67,23 @@ class AssistantTests(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             a.answer(config,"Test",lambda:True)
         build.return_value.open.assert_called_once()
+
+    def test_study_only_saves_approved_labels_and_rechecks(self):
+        vault = Mock()
+        req = a.intent("save study mode, open chrome and notepad")
+        self.assertEqual(req.value,"open chrome and notepad")
+        a.study(req.kind,req.value,vault)
+        record = vault.CredWrite.call_args.args[0]
+        self.assertNotEqual(record["TargetName"],a.PROFILE)
+        vault.CredRead.return_value = record
+        steps = a.study("start",vault=vault)
+        self.assertEqual(steps,("open chrome","open notepad"))
+        with patch.object(a,"study",return_value=steps):
+            d = v.Dialogue()
+            self.assertIsNone(d.resolve("start study mode",1,0)[1])
+            self.assertEqual(d.resolve("confirm routine",3,2)[1],("routine",steps))
+        record["CredentialBlob"] = "open chrome then run powershell"
+        self.assertIsNone(a.study("start",vault=vault))
+        self.assertIsNone(a.intent("save study mode open chrome then delete files"))
+        a.study("forget_study",vault=vault)
+        vault.CredDelete.assert_called_once()
