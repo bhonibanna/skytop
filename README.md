@@ -253,3 +253,8 @@ The standalone command listener uses a bundled English Whisper tiny.en model on 
 The Windows test sends synthetic speech through the bundled listener, speech segmentation, decoder and command matching with a simulated launcher. It does not test the microphone, real accents, or browser startup. This build is experimental.
 
 If the short audio decoder repeats an identical app or site launch verbatim, Skytop dispatches it once. Mixed requests and partial repeats are rejected.
+
+### Windows CPU selection in 0.1.10
+The installer includes two local speech binaries sharing the same weights. Windows reports AVX2 availability before the faster binary is chosen. Recognized launches display the matched command once. Unmatched audio still shows the decoder output.
+
+The Windows fixture feeds two synthesized requests without real-time spacing. Each fixture dispatch measurement includes 280 ms for endpoint detection plus decoding and a mock launch. It excludes synthetic queue wait and browser startup. Real sessions count queue wait and discard commands older than three seconds.

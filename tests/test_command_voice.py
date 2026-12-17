@@ -55,3 +55,15 @@ class Speech(unittest.TestCase):
         for text in ["Open Chrome Open", "Open Chrome do not open Chrome",
                      "Open Chrome Open YouTube", "Open YouTube Open YouTube and pay"]:
             self.assertIsNone(voice.match(text,self.table))
+
+    def test_cpu_selection(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fast = root / "SkytopASR-fast.exe"
+            base = root / "SkytopASR.exe"
+            self.assertEqual(voice.decoder(root, lambda feature: True), base)
+            fast.touch()
+            self.assertEqual(voice.decoder(root, lambda feature: False), base)
+            self.assertEqual(voice.decoder(root, lambda feature: feature == 40), fast)

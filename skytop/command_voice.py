@@ -116,6 +116,17 @@ def capture(pipe, inbox, meter, done):
         inbox.put("MIC_END")
 
 
+def decoder(root, supported=None):
+    fast = root / "SkytopASR-fast.exe"
+    if fast.is_file():
+        if supported is None:
+            import ctypes
+            supported = ctypes.windll.kernel32.IsProcessorFeaturePresent
+        if supported(40):  # PF_AVX2_INSTRUCTIONS_AVAILABLE
+            return fast
+    return root / "SkytopASR.exe"
+
+
 def run(helper, index, table, stopped, notify, meter, continuous, execute, fixture=False):
     root = helper.parent
     opts = dict(cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -124,7 +135,7 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
     inbox = queue.Queue()
     mic = None
     notify("Loading offline speech…")
-    with subprocess.Popen([str(root/"SkytopASR.exe")], stdin=subprocess.PIPE, **opts) as asr:
+    with subprocess.Popen([str(decoder(root))], stdin=subprocess.PIPE, **opts) as asr:
         try:
             threading.Thread(target=reader, args=(asr.stdout, inbox), daemon=True).start()
             deadline = time.monotonic()+15
@@ -169,7 +180,7 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     pending = None
                     if phrase == "stop listening":
                         return "Microphone off."
-                    if delay>3 and not fixture:
+                    if delay>3:
                         notify("Slow response. Stale command skipped.")
                     elif not phrase:
                         notify("Heard: "+transcript[:85]+" • No matching command." if transcript else
@@ -180,11 +191,14 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                             break
                         try:
                             execute(table[phrase])
-                            notify(f"“{transcript[:65]}” • {int(delay*1000)} ms to dispatch")
+                            notify(f"“{phrase[:65]}” • {int(delay*1000)} ms to dispatch")
                         except Exception:
                             notify("Recognized “"+phrase+"” but Windows could not perform it.")
                 if not pending and waiting:
                     pending, clip = waiting.popleft()
+                    if fixture:
+                        # Synthetic input arrives all at once, without real-time speech gaps.
+                        pending = time.monotonic() - .28
                     asr.stdin.write(struct.pack("<I",len(clip)//2)+clip)
                     asr.stdin.flush()
                 if ended and not pending and not waiting:

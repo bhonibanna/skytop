@@ -17,9 +17,13 @@ Add-Content -Path "$src/CMakeLists.txt" -Value @'
 add_executable(SkytopASR command_asr.cpp)
 target_link_libraries(SkytopASR PRIVATE whisper)
 '@
-cmake -S $src -B "$src/out" -A x64 -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF
+foreach ($variant in @('baseline','avx2')) {
+    $fast = if ($variant -eq 'avx2') { 'ON' } else { 'OFF' }
+    $name = if ($variant -eq 'avx2') { 'SkytopASR-fast.exe' } else { 'SkytopASR.exe' }
+cmake -S $src -B "$src/$variant" -A x64 -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF "-DGGML_AVX2=$fast" "-DGGML_FMA=$fast" "-DGGML_F16C=$fast" -DGGML_BMI2=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF
 if ($LASTEXITCODE) { throw 'WHISPER configure failed' }
-cmake --build "$src/out" --config Release --target SkytopASR --parallel 4
+cmake --build "$src/$variant" --config Release --target SkytopASR --parallel 4
 if ($LASTEXITCODE) { throw 'WHISPER compilation failed' }
-$exe = Get-ChildItem "$src/out" -Recurse -Filter SkytopASR.exe | Select-Object -First 1
-Copy-Item $exe.FullName standalone/SkytopASR.exe
+$exe = Get-ChildItem "$src/$variant" -Recurse -Filter SkytopASR.exe | Select-Object -First 1
+Copy-Item $exe.FullName "standalone/$name"
+}
