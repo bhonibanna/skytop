@@ -7,7 +7,7 @@ import struct
 import subprocess
 import threading
 import time
-from . import handsfree as hf
+from . import handsfree as hf, assistant
 
 
 class Segmenter:
@@ -180,8 +180,16 @@ class Dialogue:
         words = words.replace("you tube", "youtube")
         if words in ("cancel", "cancel search", "never mind", "nevermind"):
             return "Cancelled.", None
+        if words == "confirm routine":
+            if preview and preview[0] == "routine" and started > preview[2]:
+                return "", ("routine", preview[1])
+            return "No fresh routine to confirm.", None
+        steps = assistant.routine(words)
+        if steps:
+            self.preview = ("routine", steps, now)
+            return "Routine • " + " → ".join(steps) + ". Say confirm routine or cancel.", None
         if words == "confirm search":
-            if preview and started > preview[2]:
+            if preview and preview[0] in ("google","youtube") and started > preview[2]:
                 return "", ("search", preview[:2])
             return "No fresh search to confirm.", None
         if words in ("what time is it", "what's the time", "tell me the time"):
@@ -210,6 +218,21 @@ class Dialogue:
         return f'Search {site.title()} for “{query}”?  Say “confirm search” or “cancel”.', None
 
 
+def launch_steps(steps, table, stopped, execute):
+    if not 2 <= len(steps) <= 3 or any(k not in table or table[k][0] not in
+            ("chrome","system","folder","site","installed") for k in steps):
+        raise ValueError("Unknown launch")
+    for index, key in enumerate(steps):
+        if index:
+            for _ in range(12):
+                if stopped():
+                    return
+                time.sleep(.05)
+        if stopped():
+            return
+        execute(table[key])
+
+
 def run(helper, index, table, stopped, notify, meter, continuous, execute, fixture=False):
     dialogue = Dialogue()
     table = site_commands(table)
@@ -220,7 +243,8 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
     inbox = queue.Queue()
     mic = None
     notify("Loading offline speech…")
-    with subprocess.Popen([str(decoder(root))], stdin=subprocess.PIPE, **opts) as asr:
+    hindi = not fixture and hf.hindi_enabled()
+    with subprocess.Popen([str(decoder(root))]+(["--hi"] if hindi else []), stdin=subprocess.PIPE, **opts) as asr:
         try:
             threading.Thread(target=reader, args=(asr.stdout, inbox), daemon=True).start()
             deadline = time.monotonic()+15
@@ -231,7 +255,7 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
             last_time = 0
             while not stopped() and time.monotonic()<deadline:
                 if dialogue.expire(time.monotonic()):
-                    notify("Search expired. Listening…")
+                    notify("Preview expired. Listening…")
                 try:
                     event = inbox.get(timeout=.04)
                 except queue.Empty:
@@ -244,7 +268,7 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     mic = subprocess.Popen([str(helper), "--fixture" if fixture else "--pcm", str(index)],
                                            stdin=subprocess.DEVNULL, **opts)
                     threading.Thread(target=capture, args=(mic.stdout,inbox,meter,done), daemon=True).start()
-                    notify("Listening • Whisper English • Say “open Chrome”")
+                    notify("Listening • Hindi • क्रोम खोलो" if hindi else "Listening • Whisper English • Say “open Chrome”")
                     deadline = time.monotonic()+120 if not continuous else float("inf")
                 elif event == "SIGNAL":
                     if not dialogue.preview:
@@ -262,13 +286,16 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     if len(waiting)<2:
                         waiting.append(event[1:])
                 elif event.startswith("TEXT") and pending:
-                    transcript = event[4:].strip()
+                    transcript = assistant.normalize(event[4:])
                     phrase = match(transcript, table)
                     now = time.monotonic()
                     delay = now-pending
                     confirming = bool(dialogue.preview)
                     response, action = (None, None)
                     if delay <= 3 and not phrase:
+                        request = assistant.intent(transcript)
+                        if request:
+                            return request
                         response, action = dialogue.resolve(transcript, now, pending+.36-len(clip)/32000)
                     if response is None and not phrase and not retried and not confirming and retry_allowed(transcript, delay):
                         retried = True
@@ -287,10 +314,12 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     if phrase or delay > 3:
                         dialogue.preview = None
                     if action:
-                        phrase = "search "+action[1][0]
+                        phrase = " then ".join(action[1]) if action[0]=="routine" else "search "+action[1][0]
                     if delay>3:
                         notify("Slow response. Stale command skipped.")
                     elif response:
+                        if response.startswith(("Local time •", "Today •")):
+                            return assistant.Request("say",response.split(" • ")[1])
                         notify(response)
                     elif not phrase:
                         notify("Heard: "+transcript[:85]+" • No matching command." if transcript else
@@ -301,7 +330,10 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                             break
                         try:
                             action = action or table[phrase]
-                            execute(action)
+                            if action[0] == "routine":
+                                launch_steps(action[1], table, stopped, execute)
+                            else:
+                                execute(action)
                             dialogue.remember(action, now)
                             notify(f"“{phrase[:65]}” • {int(delay*1000)} ms to dispatch")
                         except FileNotFoundError:

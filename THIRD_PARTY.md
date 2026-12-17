@@ -20,3 +20,5 @@ The standalone package carries the CPython license in runtime/LICENSE.txt. Tcl a
 ## Standalone local command recognition (0.1.9)
 
 SkytopASR is built with [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/4979e04f5dcaccb36057e059bbaed8a2f5288315) v1.8.2, MIT, copyright the ggml authors. The installer includes its LICENSE as whisper-cpp-LICENSE.txt. The quantized [Whisper tiny.en q5_1 weights](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny.en-q5_1.bin) ship as speech.bin with the OpenAI MIT notice in Whisper-MIT.txt. See tools/prepare-speech.ps1 for exact revision and SHA-256.
+
+The optional Hindi listener uses multilingual [Whisper tiny q5_1](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny-q5_1.bin) as speech-hi.bin under the same Whisper MIT notice.

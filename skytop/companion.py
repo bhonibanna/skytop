@@ -165,9 +165,9 @@ def listening_orb(root, scale, amplitude, status, stop):
         value, stamp = amplitude()
         message = status.get()
         if message != previous:
-            if message.startswith(("Search ", "Local time •", "Today •")):
+            if message.startswith(("Routine •", "Search ", "Local time •", "Today •")):
                 hover(None)
-            elif previous.startswith(("Search ", "Local time •", "Today •")):
+            elif previous.startswith(("Routine •", "Search ", "Local time •", "Today •")):
                 tip.withdraw()
             previous, changed = message, now
         if message.startswith(("Local time •", "Today •")) and now-changed > 5:

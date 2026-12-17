@@ -389,3 +389,17 @@ def session(helper, entries, stopped, notify, meter, continuous=False):
             if child.poll() is None:
                 child.kill()
                 child.wait()
+
+
+def hindi_enabled(enabled=None):
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Skytop") as key:
+            if enabled is not None:
+                winreg.SetValueEx(key, "HindiVoice", 0, winreg.REG_DWORD, int(enabled))
+            value, kind = winreg.QueryValueEx(key, "HindiVoice")
+            return kind == winreg.REG_DWORD and value == 1
+    except (ImportError, OSError):
+        if enabled is not None:
+            raise
+        return False

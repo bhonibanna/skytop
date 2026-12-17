@@ -59,6 +59,11 @@ with subprocess.Popen([str(root.parent / "SkytopASR.exe")], cwd=root.parent, std
 from skytop import command_voice
 print("WHISPER_CPU",command_voice.decoder(root.parent).name)
 assert (root.parent / "SkytopASR-fast.exe").is_file()
+with subprocess.Popen([str(command_voice.decoder(root.parent)), "--hi"],cwd=root.parent,stdin=subprocess.PIPE,stdout=subprocess.PIPE) as hi:
+    assert hi.stdout.readline().strip()==b"READY"
+    hi.stdin.close()
+    assert hi.wait(timeout=10)==0
+print("WHISPER_HINDI_READY")
 executed=[]
 commands["open google chrome"]=commands["open chrome"]
 result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("WHISPER_PIPE",msg),lambda value:None,False,executed.append,fixture=True)

@@ -113,3 +113,10 @@ class LiveView:
                 raise RuntimeError("Not an editor")
             return desktop.capture(target, cache=cache)
         return capture((1600, 1000), cancelled, expected=(self.app, target))
+
+
+class WatchView(LiveView):
+    """Read-only Watch has a wider allowlist than microphone/video Live."""
+    def __post_init__(self):
+        if self.app not in PREVIEW_CLASSES.values():
+            super().__post_init__()

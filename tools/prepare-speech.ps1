@@ -3,6 +3,8 @@ $rev = "4979e04f5dcaccb36057e059bbaed8a2f5288315"
 $weights = 'standalone/speech.bin'
 curl.exe -fsSL --retry 3 --max-time 120 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin' -o $weights
 if ($LASTEXITCODE -or (Get-FileHash $weights).Hash -ne 'c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b') { throw 'WHISPER model integrity failed' }
+curl.exe -fsSL --retry 3 --max-time 120 "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin" -o standalone/speech-hi.bin
+if ($LASTEXITCODE -or (Get-FileHash standalone/speech-hi.bin).Hash -ne "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7") { throw "WHISPER multilingual integrity failed" }
 $src = Join-Path $env:RUNNER_TEMP 'skytop-asr'
 git init -q $src
 git -C $src fetch --depth=1 https://github.com/ggml-org/whisper.cpp.git $rev
