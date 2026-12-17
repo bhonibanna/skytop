@@ -100,3 +100,45 @@ class Speech(unittest.TestCase):
         for text in ["Don't open YouTube", "no", "Stop", "never open chrome"]:
             self.assertFalse(voice.retry_allowed(text,.6))
         self.assertFalse(voice.retry_allowed("",1.9))
+
+class DialogueTests(unittest.TestCase):
+    def test_preview_fresh_confirmation_and_followup(self):
+        d = voice.Dialogue()
+        self.assertIn("java",d.resolve("Hey Jarvis, search YouTube for Java.",10,9)[0])
+        self.assertIsNone(d.resolve("confirm search",11,9)[1])
+        self.assertIsNone(d.resolve("confirm search",12,11)[1])
+        d.resolve("search for Java on YouTube",20,19)
+        action = d.resolve("Confirm search.",22,21)[1]
+        self.assertEqual(action,("search",("youtube","java")))
+        d.remember(action,22)
+        self.assertIsNone(d.resolve("confirm search",23,22)[1])
+        d.resolve("Now search that on Google",26,25)
+        self.assertEqual(d.preview,("google","java",26))
+        self.assertIsNone(d.resolve("cancel",27,26)[1])
+        self.assertIsNone(d.preview)
+        d.resolve("same on google",85,84)
+        self.assertIsNone(d.preview)
+
+    def test_expiry_refusal_and_context(self):
+        d = voice.Dialogue()
+        d.remember(("site",handsfree.SITES["youtube"]),10)
+        d.resolve("search for guitar lessons",12,11)
+        self.assertEqual(d.preview[0],"youtube")
+        self.assertIsNone(d.resolve("confirm search",24,23)[1])
+        self.assertIsNone(d.resolve("don't search google for my address",26,25)[0])
+        self.assertIsNone(d.preview)
+        self.assertIn("Local time",d.resolve("Jarvis, what time is it?",30,29)[0])
+        self.assertIn("Today",d.resolve("What day is it?",32,31)[0])
+
+    def test_encoded_search(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        browser = handsfree.BrowserSession(Path("chrome.exe"),lambda:False)
+        with patch.object(handsfree.subprocess,"Popen") as launch:
+            browser(("chrome",None))
+            browser(("search",("youtube","c++ & #1")))
+            self.assertEqual(launch.call_args.args[0][-1],
+                             "https://www.youtube.com/results?search_query=c%2B%2B+%26+%231")
+            with self.assertRaises(KeyError):
+                browser(("search",("file","anything")))
+            self.assertEqual(launch.call_count,2)

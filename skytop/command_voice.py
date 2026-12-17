@@ -73,7 +73,7 @@ def site_commands(table):
 
 def match(transcript, table):
     words = hf.normalize(transcript).strip(" .,!?")
-    words = re.sub(r"^(?:(?:hey )?skytop[, ]+|please |can you |could you )", "", words)
+    words = re.sub(r"^(?:(?:hey )?(?:skytop|jarvis)[, ]+|please |can you |could you )", "", words)
     words = re.sub(r",? please$", "", words)
     words = re.sub(r"^open up ", "open ", words)
     words = words.replace("you tube", "youtube").replace("g mail", "gmail")
@@ -150,7 +150,68 @@ def decoder(root, supported=None):
     return root / "SkytopASR.exe"
 
 
+class Dialogue:
+    """Session-local context. A network search needs a separate fresh utterance."""
+    def __init__(self):
+        self.preview = self.previous = None
+
+    def remember(self, action, now):
+        kind, value = action
+        if kind == "search":
+            self.previous = (*value, now)
+        elif kind in ("site", "chrome_site") and value in (hf.SITES["youtube"], hf.SITES["google"]):
+            self.previous = ("youtube" if value == hf.SITES["youtube"] else "google", "", now)
+        else:
+            self.previous = None
+
+    def expire(self, now):
+        if self.previous and now-self.previous[2] >= 60:
+            self.previous = None
+        if self.preview and now-self.preview[2] >= 12:
+            self.preview = None
+            return True
+        return False
+
+    def resolve(self, text, now, started):
+        self.expire(now)
+        preview, self.preview = self.preview, None
+        words = hf.normalize(text).strip(" .,!?")
+        words = re.sub(r"^(?:(?:hey )?(?:skytop|jarvis)[, ]+)?(?:please )?", "", words)
+        words = words.replace("you tube", "youtube")
+        if words in ("cancel", "cancel search", "never mind", "nevermind"):
+            return "Cancelled.", None
+        if words == "confirm search":
+            if preview and started > preview[2]:
+                return "", ("search", preview[:2])
+            return "No fresh search to confirm.", None
+        if words in ("what time is it", "what's the time", "tell me the time"):
+            return "Local time • " + time.strftime("%I:%M %p"), None
+        if words in ("what day is it", "what's today's date", "what is today's date"):
+            return "Today • " + time.strftime("%A, %d %B %Y"), None
+        direct = re.fullmatch(r"search (youtube|google) for (.+)", words)
+        reverse = re.fullmatch(r"search for (.+) on (youtube|google)", words)
+        repeat = re.fullmatch(r"(?:now )?(?:search (?:that|it) on |same (?:thing )?on )(youtube|google)", words)
+        if direct:
+            site, query = direct.groups()
+        elif reverse:
+            query, site = reverse.groups()
+        elif repeat:
+            if not self.previous or not self.previous[1]:
+                return "Say a new search first.", None
+            site, query = repeat[1], self.previous[1]
+        elif words.startswith("search for "):
+            site = self.previous[0] if self.previous else "google"
+            query = words[11:]
+        else:
+            return None, None
+        if not 1 <= len(query) <= 100 or not any(c.isalnum() for c in query):
+            return "Try a shorter search.", None
+        self.preview = (site, query, now)
+        return f'Search {site.title()} for “{query}”?  Say “confirm search” or “cancel”.', None
+
+
 def run(helper, index, table, stopped, notify, meter, continuous, execute, fixture=False):
+    dialogue = Dialogue()
     table = site_commands(table)
     root = helper.parent
     opts = dict(cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -169,6 +230,8 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
             last_action = None
             last_time = 0
             while not stopped() and time.monotonic()<deadline:
+                if dialogue.expire(time.monotonic()):
+                    notify("Search expired. Listening…")
                 try:
                     event = inbox.get(timeout=.04)
                 except queue.Empty:
@@ -184,8 +247,10 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     notify("Listening • Whisper English • Say “open Chrome”")
                     deadline = time.monotonic()+120 if not continuous else float("inf")
                 elif event == "SIGNAL":
-                    notify("Sound detected…")
+                    if not dialogue.preview:
+                        notify("Sound detected…")
                 elif event == "DROPPED":
+                    dialogue.preview = None
                     notify("Audio too short or too long. Listening again…")
                 elif event == "EXIT":
                     return "Offline speech engine unavailable."
@@ -201,7 +266,11 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     phrase = match(transcript, table)
                     now = time.monotonic()
                     delay = now-pending
-                    if not phrase and not retried and retry_allowed(transcript, delay):
+                    confirming = bool(dialogue.preview)
+                    response, action = (None, None)
+                    if delay <= 3 and not phrase:
+                        response, action = dialogue.resolve(transcript, now, pending+.36-len(clip)/32000)
+                    if response is None and not phrase and not retried and not confirming and retry_allowed(transcript, delay):
                         retried = True
                         first = transcript
                         if fixture:
@@ -215,8 +284,14 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     pending = None
                     if phrase == "stop listening":
                         return "Microphone off."
+                    if phrase or delay > 3:
+                        dialogue.preview = None
+                    if action:
+                        phrase = "search "+action[1][0]
                     if delay>3:
                         notify("Slow response. Stale command skipped.")
+                    elif response:
+                        notify(response)
                     elif not phrase:
                         notify("Heard: "+transcript[:85]+" • No matching command." if transcript else
                                "Speech detected, no words decoded.")
@@ -225,10 +300,12 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                         if stopped():
                             break
                         try:
-                            execute(table[phrase])
+                            action = action or table[phrase]
+                            execute(action)
+                            dialogue.remember(action, now)
                             notify(f"“{phrase[:65]}” • {int(delay*1000)} ms to dispatch")
                         except FileNotFoundError:
-                            notify("Chrome unavailable. Check its installation." if table[phrase][0] in
+                            notify("Chrome unavailable. Check its installation." if action[0] in
                                    ("chrome", "chrome_site") else "Windows could not find that target.")
                         except Exception:
                             notify("Recognized “"+phrase+"” but Windows could not perform it.")

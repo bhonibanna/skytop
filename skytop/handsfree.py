@@ -160,7 +160,19 @@ class BrowserSession:
         if self.stopped():
             return
         kind, value = action
-        if kind == "chrome_site":
+        if kind == "search":
+            from urllib.parse import quote_plus
+            provider, query = value
+            base = {"google": "https://www.google.com/search?q=",
+                    "youtube": "https://www.youtube.com/results?search_query="}[provider]
+            if not 1 <= len(query) <= 100:
+                raise ValueError()
+            url = base + quote_plus(query)
+            if self.selected:
+                subprocess.Popen([str(self.selected), "--new-tab", url], cwd=self.selected.parent)
+            else:
+                os.startfile(url)
+        elif kind == "chrome_site":
             if value not in SITES.values():
                 raise ValueError()
             if not self.chrome:
