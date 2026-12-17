@@ -30,15 +30,17 @@ int main() {
     fflush(stdout);
     uint32_t count;
     while (fread(&count, sizeof(count), 1, stdin)==1) {
+        const bool retry = (count & 0x80000000u) != 0;
+        count &= 0x7fffffffu;
         if (count < 3200 || count > 80000) return 3;
         std::vector<int16_t> raw(count);
         if (fread(raw.data(),2,count,stdin)!=count) return 4;
         int peak=1;
         for (auto v:raw) peak=std::max(peak, std::abs(int(v)));
-        float gain=std::min(10.0f, 24000.0f/peak);
+        float gain=std::min(35.0f, 24000.0f/peak);
         std::vector<float> pcm(std::max(count+4800u, 24000u), 0.0f);
         for (size_t i=0;i<count;i++) pcm[i]=raw[i]*gain/32768.0f;
-        p.audio_ctx = std::max(256, int(pcm.size()/320)+40);
+        p.audio_ctx = std::max(retry ? 448 : 256, int(pcm.size()/320)+40);
         if (whisper_full(ctx,p,pcm.data(),int(pcm.size()))) return 5;
         std::string text;
         if (whisper_full_n_segments(ctx)==1) text=whisper_full_get_segment_text(ctx,0);

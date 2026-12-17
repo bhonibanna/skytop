@@ -112,3 +112,72 @@ def ink(root, target, stopped, finish):
     except Exception:
         overlay.destroy()
         raise
+
+
+def listening_orb(root, scale, amplitude, status, stop):
+    """Borderless mic indicator. Keep all Tk work on the UI thread."""
+    import tkinter as tk
+    import win32api
+    key = "#010203"
+    pop = tk.Toplevel(root, name="voiceorb")
+    pop.withdraw()
+    pop.overrideredirect(True)
+    pop.attributes("-topmost", True)
+    pop.attributes("-transparentcolor", key)
+    pop.configure(bg=key)
+    size = round(96*scale)
+    left, top, right, bottom = win32api.GetMonitorInfo(
+        win32api.MonitorFromPoint((0, 0), 2))["Work"]
+    x = (left+right-size)//2
+    y = bottom-size-round(12*scale)
+    pop.geometry(f"{size}x{size}+{x}+{y}")
+    c = tk.Canvas(pop, bg=key, highlightthickness=0, bd=0, cursor="hand2")
+    c.pack(fill="both", expand=True)
+    tip = tk.Toplevel(pop)
+    tip.withdraw()
+    tip.overrideredirect(True)
+    tip.attributes("-topmost", True)
+    tk.Label(tip, textvariable=status, font=("Segoe UI", 10), bg="#101B31",
+             fg="white", padx=12, pady=6, wraplength=330).pack(fill="x")
+    tk.Label(tip, text="Click to stop  •  Ctrl+Alt+Esc", font=("Segoe UI", 9),
+             bg="#101B31", fg="#79EED5", pady=4).pack(fill="x")
+
+    def hover(_):
+        tip.update_idletasks()
+        tip.geometry(f"+{(left+right-tip.winfo_reqwidth())//2}+{y-tip.winfo_reqheight()}")
+        tip.deiconify()
+    c.bind("<Enter>", hover)
+    c.bind("<Leave>", lambda _: tip.withdraw())
+    c.bind("<Button-1>", lambda _: stop())
+    pop.bind("<Escape>", lambda _: stop())
+    pop.protocol("WM_DELETE_WINDOW", stop)
+    center = size/2
+    layers = [c.create_polygon([0,0,1,1,2,0], smooth=True, splinesteps=5,
+                               fill=color, outline="") for color in
+              ("#101A39", "#333D91", "#8260FA", "#48A6FF", "#40EDD2", "#112748")]
+    logo = [c.create_line(0,0,1,1,2,2, fill=color, width=3*scale,
+                          capstyle="round", joinstyle="round") for color in ("white","#72FFE6")]
+    level = 0.
+    def tick():
+        nonlocal level
+        now = time.monotonic()
+        value, stamp = amplitude()
+        target = min(1., value*1.65) if now-stamp < .22 else 0.
+        level += (target-level)*(.42 if target>level else .15)
+        for i, layer in enumerate(layers):
+            points = []
+            for j in range(24):
+                a = j*math.pi/12
+                r = (34-i*2.65 + 1.4*math.sin(now*2) + level*6 +
+                     (1.4+2*level)*math.sin(3*a+now*2.6+i*.75) +
+                     .85*math.cos(5*a-now*2+i))
+                points.extend((center+r*scale*math.cos(a), center+r*scale*math.sin(a)))
+            c.coords(layer,*points)
+        for i, line in enumerate(logo):
+            h = center+(i*7-1)*scale
+            d = (10+level*2)*scale
+            c.coords(line,center-d,h,center,h-6*scale,center+d,h)
+        pop.after(24 if level>.04 else 45, tick)
+    tick()
+    pop.deiconify()
+    return pop

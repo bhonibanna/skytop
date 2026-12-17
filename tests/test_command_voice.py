@@ -23,8 +23,8 @@ class Speech(unittest.TestCase):
 
     def test_quiet_commands_and_pauses(self):
         segment = voice.Segmenter()
-        frames = [self.quiet]*12 + [self.word]*22 + [self.quiet]*4 + [self.word]*9
-        for block in frames+[self.quiet]*13:
+        frames = [self.quiet]*12 + [self.word]*22 + [self.quiet]*15 + [self.word]*9
+        for block in frames+[self.quiet]*17:
             self.assertIsNone(segment.feed(block))
         self.assertIn(self.word*22, segment.feed(self.quiet))
         self.assertFalse(segment.active)
@@ -41,11 +41,11 @@ class Speech(unittest.TestCase):
         for block in [fan]*270:
             self.assertIsNone(segment.feed(block))
         self.assertFalse(segment.active)
-        for block in [self.word]*20 + [fan]*13:
+        for block in [self.word]*20 + [fan]*17:
             self.assertIsNone(segment.feed(block))
         self.assertIsNotNone(segment.feed(fan))
         soft = voice.Segmenter()
-        for block in [fan]*22 + [self.quiet]*13:
+        for block in [fan]*22 + [self.quiet]*17:
             self.assertIsNone(soft.feed(block))
         self.assertIsNotNone(soft.feed(self.quiet))
 
@@ -90,3 +90,13 @@ class Speech(unittest.TestCase):
             launch.assert_called_once_with([str(chrome),"--new-tab",handsfree.SITES["youtube"]],cwd=chrome.parent)
             run(table[voice.match("Open Chat GPT.", table)])
             self.assertEqual(launch.call_args.args[0], [str(chrome),"--new-tab","https://chatgpt.com/"])
+
+    def test_laptop_transcripts(self):
+        repeated = "Open file explorer. Open file explorer. Open file explorer. Open file explorer. Open"
+        self.assertEqual(voice.match(repeated,self.table), "open file explorer")
+        for wrong in ["YouTube and Throne.", "Open file explorer. Open", repeated+" Gmail"]:
+            self.assertIsNone(voice.match(wrong,self.table))
+        self.assertTrue(voice.retry_allowed("YouTube and Throne.", .7))
+        for text in ["Don't open YouTube", "no", "Stop", "never open chrome"]:
+            self.assertFalse(voice.retry_allowed(text,.6))
+        self.assertFalse(voice.retry_allowed("",1.9))

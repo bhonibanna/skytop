@@ -13,7 +13,7 @@ from . import handsfree as hf
 class Segmenter:
     """20 ms frames with pre-roll, adaptive noise floor and a short trailing pause."""
     def __init__(self):
-        self.pre = deque(maxlen=12)
+        self.pre = deque(maxlen=17)
         self.noise = 16.
         self.background = deque(maxlen=100)
         self.recent = deque(maxlen=5)
@@ -54,7 +54,7 @@ class Segmenter:
             self.quiet += 1
         if len(self.frames) < 210:
             self.frames.append(block)
-        if self.quiet < 14:
+        if self.quiet < 18:
             return None
         # Drop overlong speech entirely rather than executing a truncated request.
         clip = b"".join(self.frames) if len(self.frames)<210 and self.voiced>=9 else None
@@ -85,12 +85,24 @@ def match(transcript, table):
         return words
     # Short-context Whisper can loop verbatim until the token limit.
     # Accept only complete identical launches. Never trim an unknown suffix.
+    # A decoder loop can end at the token cap immediately after "open".
+    # Only strip this fragment following at least three identical complete requests.
+    loop = re.fullmatch(r"(open [a-z0-9 ]+?)(?:[.,!? ]+\1){2,}[.,!? ]+open", words)
+    if loop and loop[1] in table and table[loop[1]][0] in ("folder", "system", "site", "chrome", "chrome_site"):
+        return loop[1]
     parts = re.split(r"[.,!? ]+(?=open )", words)
     if (len(parts) >= 2 and parts[0].startswith("open ") and
             len(set(parts)) == 1 and parts[0] in table and
-            table[parts[0]][0] in ("chrome", "site", "installed", "chrome_site")):
+            table[parts[0]][0] in ("chrome", "site", "installed", "chrome_site", "folder", "system")):
         return parts[0]
     return None
+
+
+def retry_allowed(text, delay):
+    # Do not reinterpret a refusal or an instruction containing multiple steps.
+    return delay < 1.45 and not re.search(
+        r"\b(?:no|not|never|cancel|stop|except|instead|then|but|without|don.t|dont|do not)\b|and open",
+        text.casefold())
 
 
 def reader(pipe, inbox):
@@ -122,7 +134,7 @@ def capture(pipe, inbox, meter, done):
             elif was_active and not segment.active and not clip:
                 inbox.put("DROPPED")
             if clip:
-                inbox.put(("clip", time.monotonic()-.28, clip))
+                inbox.put(("clip", time.monotonic()-.36, clip))
     finally:
         inbox.put("MIC_END")
 
@@ -189,6 +201,15 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                     phrase = match(transcript, table)
                     now = time.monotonic()
                     delay = now-pending
+                    if not phrase and not retried and retry_allowed(transcript, delay):
+                        retried = True
+                        first = transcript
+                        notify("Checking speech…")
+                        asr.stdin.write(struct.pack("<I", (len(clip)//2) | 0x80000000)+clip)
+                        asr.stdin.flush()
+                        continue
+                    if retried and not transcript:
+                        transcript = first
                     pending = None
                     if phrase == "stop listening":
                         return "Microphone off."
@@ -210,10 +231,11 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                         except Exception:
                             notify("Recognized “"+phrase+"” but Windows could not perform it.")
                 if not pending and waiting:
+                    retried = False
                     pending, clip = waiting.popleft()
                     if fixture:
                         # Synthetic input arrives all at once, without real-time speech gaps.
-                        pending = time.monotonic() - .28
+                        pending = time.monotonic() - .36
                     asr.stdin.write(struct.pack("<I",len(clip)//2)+clip)
                     asr.stdin.flush()
                 if ended and not pending and not waiting:

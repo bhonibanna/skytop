@@ -379,13 +379,18 @@ def loop(root):
                 yield child
                 yield from walk(child)
         shown = [w.cget("text") for w in walk(root) if w.winfo_ismapped() and "text" in w.keys()]
-        seen.append("Listening fixture" in shown and "STOP  Ctrl+Alt+Esc" in shown and "Send" not in shown)
+        pop = root.nametowidget(".voiceorb")
+        seen.append(pop.winfo_ismapped() and not root.winfo_ismapped() and "Send" not in shown)
+        canvas = next(w for w in pop.winfo_children() if w.winfo_class()=="Canvas")
+        canvas.event_generate("<Button-1>", x=40, y=40)
+        root.update_idletasks()
+        seen.append(not pop.winfo_exists() and root.state() == "normal")
         root.tk.call(root.protocol("WM_DELETE_WINDOW"))
     root.after(500, inspect)
     original(root)
 with patch.object(app.handsfree,"voice_on_open",return_value=True), patch.object(app.handsfree,"listen",listen), patch.object(app,"emergency",lambda s,e,r:r.put((True, True))), patch.object(app.messagebox,"askokcancel") as prompt, patch.object(tk.Tk,"mainloop",loop):
     app.main()
     prompt.assert_not_called()
-assert seen == [True, True], seen
+assert seen == [True, True, True], seen
 """
         subprocess.run([sys.executable, "-c", script], check=True, timeout=15)

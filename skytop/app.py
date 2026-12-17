@@ -116,6 +116,8 @@ def main():
     def voice_level(value):
         nonlocal amplitude
         amplitude = (value/100, time.monotonic())
+        if voice_popup is not None:
+            return
         waveform.append(value)
         waveform.pop(0)
         levels.delete("all")
@@ -309,8 +311,14 @@ def main():
         meter.configure(text=f"{left:.0f}s" if activity.get() == "Mic + video" else f"{scene_count}/12   {left:.0f}s")
         root.after(150, track_watch, g)
 
+    voice_popup = None
+
     def stop():
-        nonlocal pending, continuation
+        nonlocal pending, continuation, voice_popup
+        if voice_popup is not None:
+            voice_popup.destroy()
+            voice_popup = None
+            root.deiconify()
         session.stop()
         continuation = None
         next_button.config(state="disabled")
@@ -1328,7 +1336,7 @@ def main():
             status.set("Automatic listening disabled.")
 
     def commands():
-        nonlocal voice_generation
+        nonlocal voice_generation, voice_popup
         if voice_generation == session.generation:
             stop()
             return
@@ -1341,14 +1349,21 @@ def main():
                 "Say ‘stop listening’ or press Ctrl+Alt+Esc to stop.", default="cancel")) or g != session.generation:
             return
         voice_generation = g
-        compact(True, tall=True)
         activity.set("Voice")
-        mic_name.configure(text=handsfree.selected_mic())
-        mic_row.pack(fill="x")
-        status.set("Loading installed app names. Wait for Listening…")
-        levels.delete("all")
-        levels.pack(fill="x")
-        waveform[:] = [0]*42
+        status.set("Starting offline voice…")
+        try:
+            voice_popup = companion.listening_orb(root, scale, lambda: amplitude, status, stop)
+            root.withdraw()
+        except Exception:
+            for child in root.winfo_children():
+                if child.winfo_name() == "voiceorb":
+                    child.destroy()
+            voice_popup = None
+            compact(True, tall=True)
+            mic_name.configure(text=handsfree.selected_mic())
+            mic_row.pack(fill="x")
+            levels.pack(fill="x")
+            root.deiconify()
         def worker():
             try:
                 message = handsfree.listen(lambda: session.generation != g,
@@ -1484,7 +1499,7 @@ def main():
                 if voice_generation == g:
                     stop()
                     continue
-                if automatic and dock.winfo_manager() and activity.get() == "Idle" and not root.tk.call("grab", "current", root._w):
+                if (dock.winfo_manager() or panel.winfo_manager()) and activity.get() == "Idle" and not root.tk.call("grab", "current", root._w):
                     commands()
                     continue
                 if text_switch is not None:
@@ -1827,8 +1842,6 @@ def main():
     switch(True)
     if automatic:
         commands()
-        root.deiconify()
-        root.after_idle(lambda: desktop.position_dock(root))
     elif not saved:
         status.set("Click Voice and say “open Downloads”. No app selection needed.")
     root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))

@@ -248,7 +248,7 @@ The meter shows peak sample level from the same buffer stream fed into command r
 
 ### 0.1.9 standalone voice commands
 
-The standalone command listener uses a bundled English Whisper tiny.en model on CPU. No model login, network inference or separate model install. Audio is handled in memory. Only short standalone commands matching the local catalog run. Try “Open Chrome”, pause, then “Open YouTube”. A displayed transcript is an estimate. The time shown is from the last detected voice frame to command dispatch, including a 280 ms pause, excluding app launch. Use Stop to cancel. Automatic listening can pick up speech from nearby people or speakers. AI Talk remains separate.
+The standalone command listener uses a bundled English Whisper tiny.en model on CPU. No model login, network inference or separate model install. Audio is handled in memory. Only short standalone commands matching the local catalog run. Try “Open Chrome”, pause, then “Open YouTube”. A displayed transcript is an estimate. The time shown is from the last detected voice frame to command dispatch, including a 360 ms pause, excluding app launch. Use Stop to cancel. Automatic listening can pick up speech from nearby people or speakers. AI Talk remains separate.
 
 The Windows test sends synthetic speech through the bundled listener, speech segmentation, decoder and command matching with a simulated launcher. It does not test the microphone, real accents, or browser startup. This build is experimental.
 
@@ -257,6 +257,11 @@ If the short audio decoder repeats an identical app or site launch verbatim, Sky
 ### Windows CPU selection in 0.1.10
 The installer includes two local speech binaries sharing the same weights. Windows reports AVX2 availability before the faster binary is chosen. Recognized launches display the matched command once. Unmatched audio still shows the decoder output.
 
-The Windows fixture feeds three synthesized requests without real-time spacing. Each fixture dispatch measurement includes 280 ms for endpoint detection plus decoding and a mock launch. It excludes synthetic queue wait and browser startup. Real sessions count queue wait and discard commands older than three seconds.
+The Windows fixture feeds three synthesized requests without real-time spacing. Each fixture dispatch measurement includes 360 ms for endpoint detection plus decoding and a mock launch. It excludes synthetic queue wait and browser startup. Real sessions count queue wait and discard commands older than three seconds.
 
 Say “Open YouTube in Chrome” or “Open Gmail on Google Chrome” for a direct launch. YouTube, Google, Gmail and ChatGPT are the only supported sites for this shortcut. It remembers Chrome for the next site in that voice session. If Chrome cannot be located the explicit command fails without switching browsers. Repeated “Stop listening” transcripts also end listening.
+
+### Hands-free orb in 0.1.11
+In interactive setup, enable hands-free listening and optionally its Windows sign-in task. Nearby voices or speaker audio can trigger commands. While listening, the bottom-center orb reacts to mic input. Hover for the latest status, click to stop and return to the workspace. Ctrl+Alt+Space toggles commands from idle when available. Ctrl+Alt+Esc stops the session. With hands-free disabled, manual activation asks before a two-minute session.
+
+A longer pre-roll and 360 ms end pause help preserve quiet starts and pauses. Unmatched short audio can receive one wider-context offline retry. Known refusals skip retry. No mapping from “Throne” to Chrome. The model is still English-only. Test on physical hardware with quiet speech, pauses, negation and background voices before release.

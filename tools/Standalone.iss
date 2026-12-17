@@ -1,7 +1,7 @@
 [Setup]
 AppId=Skytop.Windows.User
 AppName=Skytop
-AppVersion=0.1.10
+AppVersion=0.1.11
 AppPublisher=Skytop
 DefaultDirName={localappdata}\Programs\Skytop
 DefaultGroupName=Skytop
@@ -22,7 +22,10 @@ RestartApplications=no
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
 Name: "handsfree"; Description: "Allow microphone and start listening whenever Skytop opens"; GroupDescription: "Hands-free mode. Nearby voices can open apps and websites or control windows until you say Stop listening or press Ctrl+Alt+Esc."; Flags: unchecked
+Name: "handsfree\signin"; Description: "Start Skytop and listen when I sign in to Windows"; Flags: unchecked
 [Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SkytopHandsFree"; ValueData: """{app}\Skytop.exe"""; Tasks: handsfree\signin; Flags: uninsdeletevalue; Check: not WizardSilent
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "SkytopHandsFree"; Tasks: not handsfree\signin; Flags: deletevalue; Check: not WizardSilent
 Root: HKCU; Subkey: "Software\Skytop"; ValueType: dword; ValueName: "VoiceOnOpen"; ValueData: "1"; Tasks: handsfree; Flags: uninsdeletevalue; Check: not WizardSilent
 Root: HKCU; Subkey: "Software\Skytop"; ValueType: none; ValueName: "VoiceOnOpen"; Tasks: not handsfree; Flags: deletevalue; Check: not WizardSilent
 [Files]
