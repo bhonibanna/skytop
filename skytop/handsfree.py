@@ -160,7 +160,14 @@ class BrowserSession:
         if self.stopped():
             return
         kind, value = action
-        if kind == "chrome" and self.chrome:
+        if kind == "chrome_site":
+            if value not in SITES.values():
+                raise ValueError()
+            if not self.chrome:
+                raise FileNotFoundError("Chrome unavailable")
+            subprocess.Popen([str(self.chrome), "--new-tab", value], cwd=self.chrome.parent)
+            self.selected = self.chrome
+        elif kind == "chrome" and self.chrome:
             subprocess.Popen([str(self.chrome)], cwd=self.chrome.parent)
             self.selected = self.chrome
         elif kind == "site" and self.selected and value in SITES.values():

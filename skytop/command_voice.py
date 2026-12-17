@@ -62,13 +62,24 @@ class Segmenter:
         return clip
 
 
+def site_commands(table):
+    commands = table.copy()
+    for site, url in hf.SITES.items():
+        name = site.replace("chat g p t", "chatgpt")
+        commands.setdefault("open "+name, ("site", url))
+        commands["open "+name+" in chrome"] = ("chrome_site", url)
+    return commands
+
+
 def match(transcript, table):
     words = hf.normalize(transcript).strip(" .,!?")
     words = re.sub(r"^(?:(?:hey )?skytop[, ]+|please |can you |could you )", "", words)
     words = re.sub(r",? please$", "", words)
     words = re.sub(r"^open up ", "open ", words)
     words = words.replace("you tube", "youtube").replace("g mail", "gmail")
-    if words in ("stop", "stop listening"):
+    words = words.replace("chat g p t", "chatgpt").replace("chat gpt", "chatgpt")
+    words = re.sub(r" (?:in|on) (?:google )?chrome$", " in chrome", words)
+    if re.fullmatch(r"stop(?: listening)?(?:[.,!? ]+stop(?: listening)?)*", words):
         return "stop listening"
     if words in table:
         return words
@@ -77,7 +88,7 @@ def match(transcript, table):
     parts = re.split(r"[.,!? ]+(?=open )", words)
     if (len(parts) >= 2 and parts[0].startswith("open ") and
             len(set(parts)) == 1 and parts[0] in table and
-            table[parts[0]][0] in ("chrome", "site", "installed")):
+            table[parts[0]][0] in ("chrome", "site", "installed", "chrome_site")):
         return parts[0]
     return None
 
@@ -128,6 +139,7 @@ def decoder(root, supported=None):
 
 
 def run(helper, index, table, stopped, notify, meter, continuous, execute, fixture=False):
+    table = site_commands(table)
     root = helper.parent
     opts = dict(cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -192,6 +204,9 @@ def run(helper, index, table, stopped, notify, meter, continuous, execute, fixtu
                         try:
                             execute(table[phrase])
                             notify(f"“{phrase[:65]}” • {int(delay*1000)} ms to dispatch")
+                        except FileNotFoundError:
+                            notify("Chrome unavailable. Check its installation." if table[phrase][0] in
+                                   ("chrome", "chrome_site") else "Windows could not find that target.")
                         except Exception:
                             notify("Recognized “"+phrase+"” but Windows could not perform it.")
                 if not pending and waiting:

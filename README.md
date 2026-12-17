@@ -257,4 +257,6 @@ If the short audio decoder repeats an identical app or site launch verbatim, Sky
 ### Windows CPU selection in 0.1.10
 The installer includes two local speech binaries sharing the same weights. Windows reports AVX2 availability before the faster binary is chosen. Recognized launches display the matched command once. Unmatched audio still shows the decoder output.
 
-The Windows fixture feeds two synthesized requests without real-time spacing. Each fixture dispatch measurement includes 280 ms for endpoint detection plus decoding and a mock launch. It excludes synthetic queue wait and browser startup. Real sessions count queue wait and discard commands older than three seconds.
+The Windows fixture feeds three synthesized requests without real-time spacing. Each fixture dispatch measurement includes 280 ms for endpoint detection plus decoding and a mock launch. It excludes synthetic queue wait and browser startup. Real sessions count queue wait and discard commands older than three seconds.
+
+Say “Open YouTube in Chrome” or “Open Gmail on Google Chrome” for a direct launch. YouTube, Google, Gmail and ChatGPT are the only supported sites for this shortcut. It remembers Chrome for the next site in that voice session. If Chrome cannot be located the explicit command fails without switching browsers. Repeated “Stop listening” transcripts also end listening.

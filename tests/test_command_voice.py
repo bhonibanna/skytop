@@ -67,3 +67,26 @@ class Speech(unittest.TestCase):
             fast.touch()
             self.assertEqual(voice.decoder(root, lambda feature: False), base)
             self.assertEqual(voice.decoder(root, lambda feature: feature == 40), fast)
+
+    def test_explicit_chrome_route(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        table = voice.site_commands(self.table)
+        chrome = Path("browser/chrome.exe")
+        run = handsfree.BrowserSession(chrome, lambda: False)
+        phrase = voice.match("Open YouTube on Google Chrome.", table)
+        self.assertEqual(phrase, "open youtube in chrome")
+        self.assertIsNone(voice.match("Do not open YouTube in Chrome", table))
+        self.assertIsNone(voice.match("Open example.com in Chrome", table))
+        self.assertEqual(voice.match("Stop listening. Stop listening.", table), "stop listening")
+        with patch.object(handsfree.subprocess, "Popen") as launch:
+            with self.assertRaises(FileNotFoundError):
+                handsfree.BrowserSession(None,lambda:False)(table[phrase])
+            with self.assertRaises(ValueError):
+                run(("chrome_site","file:///private"))
+            handsfree.BrowserSession(chrome,lambda:True)(table[phrase])
+            launch.assert_not_called()
+            run(table[phrase])
+            launch.assert_called_once_with([str(chrome),"--new-tab",handsfree.SITES["youtube"]],cwd=chrome.parent)
+            run(table[voice.match("Open Chat GPT.", table)])
+            self.assertEqual(launch.call_args.args[0], [str(chrome),"--new-tab","https://chatgpt.com/"])

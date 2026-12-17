@@ -48,7 +48,7 @@ pcm = subprocess.check_output([str(helper), "--fixture", "-1"],timeout=20)
 assert len(pcm)>64000
 with subprocess.Popen([str(root.parent / "SkytopASR.exe")], cwd=root.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
     assert proc.stdout.readline().strip()==b'READY'
-    for clip in [pcm[:64000],pcm[64000:]]:
+    for clip in [pcm[:64000],pcm[64000:128000]]:
         begin=time.monotonic()
         proc.stdin.write(struct.pack("<I",len(clip)//2)+clip)
         proc.stdin.flush()
@@ -64,7 +64,7 @@ commands["open google chrome"]=commands["open chrome"]
 result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("WHISPER_PIPE",msg),lambda value:None,False,executed.append,fixture=True)
 print("WHISPER_RESULT",result,[x[0] for x in executed])
 assert result == "Fixture complete"
-assert executed==[commands["open chrome"], commands["open youtube"]]
+assert executed==[commands["open chrome"], commands["open youtube"], ("chrome_site", handsfree.SITES["youtube"])]
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)
 child.start()

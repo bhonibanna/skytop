@@ -35,6 +35,8 @@ class Listener {
                             p.AppendBreak(TimeSpan.FromSeconds(1.3));
                             p.AppendText("Open YouTube.");
                             p.AppendBreak(TimeSpan.FromSeconds(1));
+                            p.AppendText("Open YouTube in Chrome.");
+                            p.AppendBreak(TimeSpan.FromSeconds(1));
                             voice.Speak(p);
                             voice.SetOutputToNull();
                         }
