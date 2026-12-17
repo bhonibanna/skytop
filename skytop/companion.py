@@ -158,10 +158,23 @@ def listening_orb(root, scale, amplitude, status, stop):
     logo = [c.create_line(0,0,1,1,2,2, fill=color, width=3*scale,
                           capstyle="round", joinstyle="round") for color in ("white","#72FFE6")]
     level = 0.
+    previous, changed = "", 0.
     def tick():
-        nonlocal level
+        nonlocal level, previous, changed
         now = time.monotonic()
         value, stamp = amplitude()
+        message = status.get()
+        if message != previous:
+            previous, changed = message, now
+        color = "#40EDD2"
+        if message.startswith(("Starting", "Loading", "Checking")):
+            color = "#AF99FF"
+        elif now-changed < 1.4:
+            if "ms to dispatch" in message:
+                color = "#81FF80"
+            elif message.startswith(("Heard:", "Audio too", "Speech detected", "Slow response", "Chrome unavailable", "Recognized")):
+                color = "#FFB651"
+        c.itemconfigure(layers[4], fill=color)
         target = min(1., value*1.65) if now-stamp < .22 else 0.
         level += (target-level)*(.42 if target>level else .15)
         for i, layer in enumerate(layers):

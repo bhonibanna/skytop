@@ -65,6 +65,18 @@ result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("WHISP
 print("WHISPER_RESULT",result,[x[0] for x in executed])
 assert result == "Fixture complete"
 assert executed==[commands["open chrome"], commands["open youtube"], ("chrome_site", handsfree.SITES["youtube"])]
+# Re-run all three through the installed listener at a quiet laptop level.
+import io
+original_capture = command_voice.capture
+def soft_capture(pipe, inbox, meter, done):
+    raw = pipe.read()
+    soft = audioop.mul(raw,2,420/audioop.max(raw,2))
+    original_capture(io.BytesIO(soft),inbox,meter,done)
+command_voice.capture = soft_capture
+quiet_actions=[]
+result=command_voice.run(helper,-1,commands,lambda:False,lambda msg:print("QUIET_PIPE",msg),lambda value:None,False,quiet_actions.append,fixture=True)
+print("WHISPER_QUIET",result,[x[0] for x in quiet_actions])
+assert result=="Fixture complete" and quiet_actions==executed
 ctx = multiprocessing.get_context("spawn")
 child = ctx.Process(target=watch.row_engine)
 child.start()

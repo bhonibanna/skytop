@@ -236,9 +236,9 @@ The private listener uses System.Speech and a local vocabulary from Windows Apps
 
 ### Voice on launch (0.1.7)
 
-In the interactive installer select **Allow microphone and start listening whenever Skytop opens**, then leave **Open Skytop** selected. Nearby voices can launch apps and websites. The microphone stays active until you stop or exit. There is no Windows boot startup. Disable under Options after stopping. On Windows, desktop microphone access must also be enabled under Privacy & security → Microphone. The installer does not change OS privacy settings.
+In the interactive installer select **Allow microphone and start listening whenever Skytop opens**, then leave **Open Skytop** selected. Nearby voices can launch apps and websites. The microphone stays active until you stop or exit. Version 0.1.11 adds optional startup at Windows sign-in. Disable under Options after stopping. On Windows, desktop microphone access must also be enabled under Privacy & security → Microphone. The installer does not change OS privacy settings.
 
-Say **Open Chrome**, wait for the listening indicator again and say **Open YouTube**. A standard Chrome installation is resolved directly and the next supported website opens in that browser. Otherwise Windows handles websites in the default browser. Say **stop listening** or press Ctrl+Alt+Esc. With startup enabled, Ctrl+Alt+Space resumes from idle when available. Speech uses the Windows English recognizer. The synthetic two-command test cannot simulate a laptop microphone or accent.
+Say **Open Chrome**, wait for the listening indicator again and say **Open YouTube**. A standard Chrome installation is resolved directly and the next supported website opens in that browser. Otherwise Windows handles websites in the default browser. Say **stop listening** or press Ctrl+Alt+Esc. With startup enabled, Ctrl+Alt+Space resumes from idle when available. Current standalone builds use offline English Whisper. The synthetic test cannot simulate a laptop microphone or accent.
 
 ### Command microphone (0.1.8)
 
@@ -262,6 +262,6 @@ The Windows fixture feeds three synthesized requests without real-time spacing. 
 Say “Open YouTube in Chrome” or “Open Gmail on Google Chrome” for a direct launch. YouTube, Google, Gmail and ChatGPT are the only supported sites for this shortcut. It remembers Chrome for the next site in that voice session. If Chrome cannot be located the explicit command fails without switching browsers. Repeated “Stop listening” transcripts also end listening.
 
 ### Hands-free orb in 0.1.11
-In interactive setup, enable hands-free listening and optionally its Windows sign-in task. Nearby voices or speaker audio can trigger commands. While listening, the bottom-center orb reacts to mic input. Hover for the latest status, click to stop and return to the workspace. Ctrl+Alt+Space toggles commands from idle when available. Ctrl+Alt+Esc stops the session. With hands-free disabled, manual activation asks before a two-minute session.
+In interactive setup, enable hands-free listening and optionally its Windows sign-in task. Nearby voices or speaker audio can trigger commands. While listening, the bottom-center orb reacts to mic input. Green flashes indicate dispatch, amber indicates a missed command and violet means loading or checking. Hover for the latest status, click to stop and return to the workspace. Ctrl+Alt+Space toggles commands from idle when available. Ctrl+Alt+Esc stops the session. With hands-free disabled, manual activation asks before a two-minute session.
 
 A longer pre-roll and 360 ms end pause help preserve quiet starts and pauses. Unmatched short audio can receive one wider-context offline retry. Known refusals skip retry. No mapping from “Throne” to Chrome. The model is still English-only. Test on physical hardware with quiet speech, pauses, negation and background voices before release.

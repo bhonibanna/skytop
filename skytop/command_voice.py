@@ -14,7 +14,7 @@ class Segmenter:
     """20 ms frames with pre-roll, adaptive noise floor and a short trailing pause."""
     def __init__(self):
         self.pre = deque(maxlen=17)
-        self.noise = 16.
+        self.noise = 10.
         self.background = deque(maxlen=100)
         self.recent = deque(maxlen=5)
         self.active = False
@@ -36,7 +36,7 @@ class Segmenter:
         # Only rebase once the utterance is already too long to execute.
         if len(self.frames) >= 210:
             self.noise = sorted(self.background)[20]
-        voice = power >= max(44, self.noise*(1.8 if self.active else 2.8))
+        voice = power >= max(27, self.noise*(1.8 if self.active else 2.8))
         if not self.active:
             self.pre.append(block)
             self.recent.append(voice)
