@@ -19,6 +19,8 @@ class AssistantTests(unittest.TestCase):
         a.memory(saved.kind,saved.value,vault)
         entry = vault.CredWrite.call_args.args[0]
         self.assertEqual(entry["TargetName"],a.PROFILE)
+        self.assertIsInstance(entry["CredentialBlob"],str)
+        entry["CredentialBlob"] = entry["CredentialBlob"].encode("utf-16-le")
         vault.CredRead.return_value=entry
         self.assertIn("Bhawani",a.memory("recall",vault=vault))
         a.memory("forget",vault=vault)

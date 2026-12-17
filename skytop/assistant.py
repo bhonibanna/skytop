@@ -83,7 +83,7 @@ def memory(kind, value="", vault=None):
         if not re.fullmatch(r"[a-zA-Z\u0900-\u097f '-]{1,40}", value):
             raise ValueError()
         vault.CredWrite({"Type":t,"TargetName":PROFILE,"UserName":"Skytop",
-                         "CredentialBlob":value.encode("utf-16-le"),
+                         "CredentialBlob":value,
                          "Persist":vault.CRED_PERSIST_LOCAL_MACHINE},0)
         return "I'll remember your name on this PC."
     try:
@@ -134,7 +134,7 @@ def study(kind, value="", vault=None):
         if not routine(value):
             raise ValueError()
         vault.CredWrite({"Type":t,"TargetName":STUDY,"UserName":"Skytop",
-                         "CredentialBlob":value.encode("utf-16-le"),
+                         "CredentialBlob":value,
                          "Persist":vault.CRED_PERSIST_LOCAL_MACHINE},0)
         return "Study mode saved. Say start study mode when you're ready."
     try:
